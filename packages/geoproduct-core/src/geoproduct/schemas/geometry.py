@@ -10,11 +10,18 @@ Query areas are different: they are parameters, so they are checked strictly.
 
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, Field, model_validator
+from pydantic import AfterValidator, BeforeValidator, Field, model_validator
 
 from geoproduct.schemas._base import Contract, ShortText
 
-Coordinate = Annotated[float, Field(allow_inf_nan=False)]
+
+def _not_boolean(value: object) -> object:
+    if isinstance(value, bool):
+        raise ValueError("coordinates cannot be boolean")
+    return value
+
+
+Coordinate = Annotated[float, BeforeValidator(_not_boolean), Field(allow_inf_nan=False)]
 Position = Annotated[list[Coordinate], Field(min_length=2, max_length=3)]
 """``[longitude, latitude]`` or ``[longitude, latitude, elevation]`` in WGS 84."""
 

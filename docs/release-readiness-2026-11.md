@@ -1,5 +1,202 @@
 # GeoProduct Engineer — release readiness audit (Phase F, 2026-11-27)
 
+### RR-04 cross-process and crash-review correction, 2026-12-01
+
+**Confirmed gaps: RR-04 remains open.** The later review found that the prior description
+overstated recovery: `_PUBLISH_LOCK` is process-local, so independent writers or recovery
+can interleave. Different journal directories can also target the same external file. No
+cross-process lock, acquisition timeout, or independent-process tests have been established.
+The journal is first created after staging, so process death during staging can leave `.new`
+files that journal recovery cannot identify. The journal uses atomic replacement but does not
+fsync its file or containing directory; it must not be called durable against power loss.
+Recovery trusts journal paths and does not establish their ownership or confinement before
+acting on them. Abrupt process termination at publication and recovery boundaries remains
+untested, and nonparticipating readers can see intermediate states. Do not rely on the
+historical crash-recovery claims below until these gaps have been addressed and verified.
+
+### RR-04 recoverable multi-file publishing, 2026-11-30
+
+RR-04 **remains open**, but the previously confirmed mixed-version publishing defect is
+fixed. `Workspace.publish_files` is the shared publication boundary. It fully stages each
+declared file in its target directory, records a journal, moves pre-existing target
+files to transaction-owned backups, installs replacements, and marks the journal committed
+only after every replacement succeeds. A handled failure rolls back each target to its old
+bytes; newly created targets are removed. A failed rollback leaves the journal and backups
+for `recover_publish_transactions`, which every later publish in that journal directory runs
+first. Cleanup removes only transaction-named artifacts and transaction-created empty target
+directories, never unrelated files.
+
+| Publishing route | Guarantee and evidence | Status / limitation |
+|---|---|---|
+| `Workspace.publish_files` | All files stage before destination mutation; tests inject failure at each staging and publication step, during rollback, after interruption recovery, on new destinations and with concurrent in-process writers. | **Verified** for handled Python exceptions in one process. No portable cross-process lock; external readers can observe an intermediate set; power loss and malformed journals are **Unverified**. |
+| `engine.data.save` | Record/building GeoJSON and provenance are serialized before one transaction; the former strict expected failure is now a passing preservation test. | **Verified** for handled write failures. The declared files are consistent; unrelated legacy files in a caller-supplied folder are intentionally preserved. |
+| `DatasetStore.commit` | Stage data, rejects and `dataset.json` are prepared before one transaction. A direct existing-dataset commit with an injected final replacement failure preserves every original file. | **Verified** for handled failures. Reserved-folder ownership is not inferred or deleted wholesale. |
+| `stages.output._publish`, including `copy_to` | GeoJSON/CSV/report output and all requested external copies share one transaction; a copy failure restores old external copies and removes new internal output. | **Verified** for tested handled failures. Across unrelated filesystems, durability after a machine crash remains **Unverified**. |
+
+This is a recoverable transaction rather than true multi-file filesystem atomicity. The
+in-process lock serializes writers using this implementation; separate processes are not
+coordinated. Readers that do not participate in the transaction can briefly observe a file
+missing or replaced between swaps. Recovery after a process is killed is not yet verified.
+Directory-entry durability and hardware/power-failure guarantees are not asserted.
+
+Verification after the transaction change on Python 3.14.10: focused workspace,
+stage-data, output-stage and MCP-tool coverage passed **153 tests** with **1 skipped**
+(the Windows symlink restriction). The complete offline suite passed **710 tests** with
+**2 skipped** (the opt-in live-provider suite and the Windows symlink restriction). Strict
+mypy passed for 67 source files; Ruff lint and formatting passed; `git diff --check` passed.
+
+### RR-04 direct serialization audit, 2026-11-30
+
+RR-04 **remains open**. The statuses below cover the named routes and representations,
+not every possible direct call. Earlier coercion can erase a boolean's original type.
+
+| Route and input | CRS, validation and evidence | Status / limitations |
+|---|---|---|
+| `Record.to_feature` / `Record.from_feature` in `schemas.records`: typed records or raw feature mappings | WGS84 GeoJSON; shared recursive validation before output and before raw model coercion; record id appears in errors. Tests cover round trips, copied multipart invalid geometry and raw boolean, non-finite and out-of-range positions. | **Verified** for tested inputs. |
+| `engine.data.building_feature`, `save`, `load`, `head`: footprints, records and persisted GeoJSON | WGS84; shared validation before output and before parsing stored features. Save validates all records before creating files; preview checks only its selected prefix. Tests cover copied invalid buildings and bad stored data. | **Verified** for tested inputs; preview is partial. |
+| `stages.output` GeoJSON and CSV exports; MCP `quality.export_geo_dataset` | WGS84 records; shared validation occurs before publication; MCP loads persisted records then delegates to the stage. Tests cover valid exports and failed direct exports with no files. | **Verified** for tested routes; arbitrary custom stages remain **Unverified**. |
+| MCP `DatasetStore.commit` | Prepares checked stage output, rejects and metadata, then publishes them as one recoverable transaction. | **Verified** for validation and injected handled I/O failures; cross-process and crash-durability limitations are recorded above. |
+| `geo.shapes.to_shape`, `from_shape`, `record_shape`, `anchor`; generic model dumps and `Workspace.write_json` | Shape-only or CRS-agnostic conversion/encoding; raw values may have already been coerced. They are not checked geographic publishing boundaries. Projected coordinates are preserved. | **Intentionally shape-only**; callers must validate before geographic publication. |
+| OSM `rounded`, `to_record`, `to_footprint` | Geographic Shapely and provider output; shared validation at conversion, with raw member checks earlier. | **Verified** for covered offline cases; live provider envelopes remain **Unverified**. |
+
+The direct record and building GeoJSON helpers formerly emitted invalid copied or typed
+geometry without a geographic check. They now reject it rather than change coordinates.
+Raw boolean detection is possible only before a model or Shapely has coerced it. Live
+provider envelopes and arbitrary lower-level publishing routes remain unverified.
+
+Earlier verification before the transaction change on Python 3.14.10: the full offline suite
+passed 698 tests with 2 skips (live services not enabled and Windows symlink creation
+unavailable); the combined
+coordinate audit, OSM and metric suites passed 119; release tests passed 9; MCP tool tests
+passed 20. Strict mypy passed for 67 source files, Ruff lint and formatting passed, and
+all four fixture pipelines succeeded. The CSV fixture rejected its one expected bad row.
+
+### RR-04 direct geometry and provider follow-up, 2026-11-30
+
+RR-04 **remains open**. Status applies only to the listed behavior; the offline tests do
+not establish live-provider behavior. `test_coordinate_ingestion_audit.py` is the evidence
+unless otherwise noted. Shape-only models still preserve out-of-range numeric input for audit.
+
+| Route | Representation and boundary | Status, evidence and limitations |
+|---|---|---|
+| `geo.shapes.to_shape`, `from_shape`, `record_shape`, `anchor` | Raw dictionaries, models or Shapely; these conversions do not establish geographic bounds. | **Intentionally shape-only** for audit; `to_shape` retains 181 in `test_direct_resolve_rejects_copied_invalid_geometry`. `record_shape` may return `None` for unreadable/empty geometry. Direct callers must not assume range validation. |
+| `geo.metric` haversine, distance, area, length, buffer, circle and projection | Public metric APIs take WGS84 longitude/latitude (`lon, lat`) or non-empty Shapely geometry in that CRS. `LocalProjection.inverse` alone accepts its own local planar-metre geometry, then checks its WGS84 result. | **Verified** by `test_metric_validation.py`: public metrics reject malformed, boolean, non-finite and out-of-range input at every geometry vertex without mutation. `haversine_m_unchecked`, `distance_m_unchecked` and `metres_to_degrees_unchecked` retain finite, range-agnostic calculations only for `validate.dataset` diagnostics; ordinary operational paths use checked APIs. Direct `geo.shapes` remains separately **Intentionally shape-only**. |
+| `resolve.resolve` | Typed records, including `model_copy(update=...)`; raw source types may already be lost. | **Verified** for out-of-range typed geometry and raw boolean injected via copy; `test_direct_resolve_rejects_copied_invalid_geometry` and `test_direct_resolve_rejects_raw_boolean_inserted_by_model_copy`. |
+| `BuildingIndex`, `near`, `match_record` | Typed footprints/records and Shapely points; bounds checked on the representation available. | **Verified** for out-of-range footprint, query point and match point by `test_direct_building_index_and_query_validate_geometry`; earlier coercion is unrecoverable. Other helper methods and mutation after index construction are **unverified**. |
+| Spatial stages / direct spatial helpers | Stage entry points check record/reference geometry; low-level `reference_features`, indexing and Shapely operations may be called directly. | **Unverified** for direct helper calls; the earlier stage-specific tests remain applicable. |
+| Serialization and exports | See the newer direct serialization audit above. | The newer route-specific statuses supersede this historical entry. |
+| `model_copy(update=...)` | Pydantic copying can bypass model validation. | **Verified** that direct `resolve` rejects a raw boolean inserted in geometry; other consumers and update forms are **unverified**. |
+| Nominatim envelopes and metadata | Search must be a list of objects, reverse must be an object; invalid coordinate/address/rank/reference fields cause provider errors. | **Verified** for mock malformed envelopes, address, rank, OSM reference, bounding boxes and explicit reverse error in `test_osm_providers.py` and audit tests; other metadata and live responses are **unverified**. |
+| Overpass envelopes and relations | Non-object elements and invalid type/id are refused before caching. Unexpanded node/way and nested relation members, and mixed node/way non-polygon relations, cause an explicit error instead of partial geometry. | **Verified** by audit tests and existing provider mocks for the tested representations; live responses and unexpanded top-level geometry remain **unverified**. |
+| OSM multipolygon reconstruction | Relation ways are assembled only through matching endpoints, with explicit checks for interior crossings, overlaps, T-junctions, disconnected paths, invalid rings, overlapping same-role rings and holes outside every outer. No `union_all`/`polygonize` line noding or `make_valid` repair is used to construct relation topology. | **Verified** by `test_intersecting_relation_segments_are_not_silently_repaired` and the OSM-provider topology tests for unordered split rings, holes, multiple outers, disconnected and malformed members. The former crossing-segment expected failure is now a passing regression. Live relation variants remain **unverified**. |
+
+The point-of-entry checks do not reconstruct raw boolean types after Shapely or a permissive
+model has already coerced them. A direct shape-only path remains intentionally distinct from
+a provider-ingestion validity boundary. The former direct-metric and OSM crossing-segment
+expected failures are now passing regression tests. RR-03 and its threat-model design were
+not modified.
+
+### RR-04 persisted previews and transformation review, 2026-11-30
+
+`engine.data.save` validates all record and building geometries before creating or writing
+stage files; invalid typed geometry is rejected with its id. Direct `Record`/geometry model
+construction remains shape-only for numeric out-of-range values, allowing in-memory audit.
+`engine.data.load` is the full-validation path for persisted features and reports the offending
+id. A bounded `head` now returns a distinct `StagePreview`, never a `StageData`, carrying
+`validation="partial"` and the number inspected. Even an empty or apparently complete sample
+is conservatively partial. Alternate-layout fallback loads and validates the whole file but
+still returns a partial preview wrapper; its count reports all items actually inspected.
+This is an internal Python API change: `head`, `Runner.output(limit=...)` and
+`DatasetStore.load(limit=...)` now return `StagePreview`; explicit `.data` access is required.
+`get_pipeline_results` adds `preview_validation` and `preview_inspected` to each stage output.
+No persisted file format changed. `test_stage_data.py`, `test_coordinate_ingestion_audit.py`
+and `test_pipelines.py` cover save, full load, partial preview and metadata.
+
+| Direct transformation route | Boundary and status |
+|---|---|
+| Normalize, combine, deduplicate stages | **Verified** for typed invalid inputs by `test_direct_transformation_stages_reject_invalid_geometry`; already-coerced types cannot be recovered. |
+| Spatial match and nearby/within/measure stages | Shared checks run before conversion of primary and reference geometry. **Verified** for invalid measure and spatial-reference cases by the same test; remaining geometry variants are **unverified**. |
+| CSV/GeoJSON export stages | Shared geometry validation runs before publishing. **Verified** for the invalid GeoJSON case in `test_invalid_geometry_stays_auditable_but_cannot_be_exported`; other formats and direct helper calls are **unverified**. |
+| `Record`, geometry models and validation stage | **Intentionally shape-only** for numeric out-of-range data. Direct in-memory validation can report it; source booleans are rejected before model conversion. |
+| Direct `geo.shapes`, metric, `resolve.resolve`, building-index and low-level spatial helpers | **Unverified:** these accept typed models or already-coerced Shapely objects without a universal raw boundary. Raw source types cannot be recovered after coercion. |
+| Provider metadata and unexpanded OSM relation references | **Unverified**; the earlier provider-specific audit still applies. |
+
+RR-04 remains open: direct lower-level routes and provider metadata have not been fully
+verified, and the wrapper cannot prevent a caller deliberately extracting `.data` and treating
+the sample as a full dataset. A full load validates the file at the instant it is read, not
+against later mutation. RR-03 is unchanged.
+
+### RR-04 provider and direct-library bypass audit, 2026-11-29
+
+This table supersedes the older historical inventory below; RR-04 **remains open**. A
+`Verified` status is limited to the specific behavior and tests named, not the entire API.
+
+| Entry point | Raw input and validation boundary | Status and evidence / remaining limitation |
+|---|---|---|
+| OSM node and way (`element_shape`) | Raw numeric pairs checked by `validate_position` before Shapely. | **Verified** for boundary, boolean, non-finite, out-of-range and short-way cases in `test_coordinate_ingestion_audit.py`; absent geometry remains no geometry. |
+| OSM relation members (`element_shape`) | All supplied node coordinates and way geometry checked before selecting the rendered geometry; one-sided node coordinates fail. Nested relation geometry is refused. | **Verified** for malformed/invalid members mixed with valid ways in `test_coordinate_ingestion_audit.py`. Members lacking geometry and relation references without expanded geometry remain ignored; unsupported nested relation representations are **unverified**. |
+| Direct OSM `rounded` / record and footprint construction | Shapely mapping is checked before precision rounding. | **Verified** for an out-of-range Shapely point and direct record/footprint polygon cases in the audit tests; raw booleans already coerced by the caller's Shapely object cannot be recovered. Other geometry variants are **unverified**. |
+| Overpass features and buildings | `_shapes` invokes OSM parsing before region filtering; invalid geometry becomes a provider error. | **Verified** for a mixed valid/invalid relation via `_shapes` in the audit tests. Whole remote responses and malformed non-geometry metadata are **unverified**. |
+| Nominatim `candidate` / bounding boxes | Boolean fields rejected before float conversion; numeric strings are parsed then range/finite checked. Missing geometry on an explicit error response is allowed; missing candidate fields fail. | **Verified** for missing, reversed, boolean, non-finite and out-of-range samples in the audit tests. The full range of malformed provider metadata is **unverified**. |
+| Inline records, JSON/GeoJSON, CSV and MCP import | Inline and JSON/GeoJSON geometries use shared raw checks before model validation; CSV parses numeric text then checks finite bounds. | **Verified** for the cases in `test_stages.py`; malformed feature container/metadata combinations and all MCP wiring are **unverified**. Null geometry is intentionally permitted. |
+| Fixture features/buildings and MCP provider tools | Synthetic fixture objects go through collection-stage validation; MCP tools delegate to stages. | **Verified** for mixed invalid provider features/buildings in `test_stages.py`; direct custom-provider objects may already have lost raw types before the stage sees them. |
+| Direct `Record`, geometry and footprint models | Models validate geometry shape and finite numbers, not geographic ranges. Coordinate booleans are rejected; other coercions may occur. | **Intentionally shape-only** for numeric out-of-range data so direct validation/audit can inspect it; not a lossless raw-source container. Test evidence: `test_invalid_numeric_geometry_can_still_be_constructed_for_audit`. |
+| `engine.data.save`, `load` and `head` | `save` accepts typed data without range checks; `load` checks every stored geometry; streaming `head` checks only features read. | **Confirmed gap** for storage of invalid geometry and partial preview: `test_preview_checks_only_read_features` shows a malformed later feature can be persisted and not reported by a shorter preview. Full load and a longer preview reject it. |
+| Normalize, combine, deduplicate, export stages | Shared checks run on typed geometry before these stage operations. | **Verified** for normalization and export cases in audit/stage tests. Direct lower-level functions, other spatial transformations and `model_copy(update=...)` can bypass validation and are **unverified**. |
+| Direct Shapely conversion / matching and geocoding helpers | Some helpers accept already constructed shapes or models. | **Confirmed gap:** original source types are unrecoverable after caller coercion; no universal raw boundary applies to direct calls. Further entry-point-by-entry-point validation and tests are needed. |
+
+Malformed members with no coordinate or geometry payload are not treated as fabricated
+coordinates; incomplete or malformed *supplied* coordinates cause a provider error rather
+than partial output. Existing stored files are never rewritten by these checks.
+
+> **Later RR-04 update, 2026-11-29:** `geo.coordinates` now provides shared position and
+> recursive geometry checks. Inline and JSON/GeoJSON collection use it before coercion;
+> OSM nodes, ways and relation members use it before Shapely conversion; Nominatim validates
+> converted numeric strings, rejecting booleans and invalid bounds; feature and building
+> collection rejects invalid provider geometries; stored record/building reads and previews
+> detect invalid geometry; normalization, combination, deduplication and export reject it.
+> Invalid numeric geometries can still be constructed with the shape-only models for direct
+> audit; booleans are rejected rather than coerced. Invalid persisted geometries cannot be
+> loaded through the normal stage-data API; the original files remain available for inspection.
+> Preview validates only the items read. The six expected-failure cases described below now
+> pass normally. Additional tests cover Nominatim, mixed provider results, persisted reads,
+> and direct audit/export. The offline suite passed 612 tests with 2 skips. RR-04 remains
+> open: direct library calls and all provider-specific and malformed input routes have not
+> been exhaustively verified. RR-03 is unchanged and remains open.
+
+> **Follow-up, 2026-11-29 — RR-03 and RR-04 remain open.** The current
+> `collect.records` and JSON/GeoJSON file ingestion paths reject out-of-range positions,
+> non-numeric or boolean ordinates, non-finite numbers, empty coordinate arrays and invalid
+> position dimensions before model coercion. Coverage includes nested collections and mixed
+> feature collections. Provider adapters and all alternate entry points have not yet been
+> demonstrated to enforce the same rules, so this is not closure of RR-04.
+>
+> RR-03 still has no total deadline. The synchronous resolver uses `socket.getaddrinfo`,
+> which cannot be reliably interrupted by abandoning a thread. A candidate architecture is
+> a bounded child process per guarded fetch, with a single deadline spanning robots, DNS,
+> redirects and the body; the parent must terminate and join on timeout or cancellation,
+> preserve guarded resolution and limit concurrency, and test process and socket cleanup on
+> all supported platforms. This proposal has not been implemented or validated.
+
+### RR-04 ingestion audit, 2026-11-29
+
+| Entry path | Boundary and remaining gap |
+|---|---|
+| Inline `collect.records`, MCP `create_dataset(records=...)` | The collection stage checks raw geometry before `Record.model_validate`; null geometry is allowed. Invalid positions are rejected per record. |
+| CSV `collect.file` and MCP file/source import | `_point` parses text, rejects missing halves, non-finite and out-of-range coordinates. Empty coordinate fields remain unresolved. |
+| JSON records and GeoJSON features / collections | `collect.file` uses the same raw geometry check for records and features, with per-item rejects. Carried v1 features follow the feature path. |
+| Overpass feature and building results | `osm.element_shape` converts values with `float` before model validation; it accepts out-of-range positions and boolean values. Shape-only models and collection stages do not add range checks. Region filtering is not a validation guarantee. |
+| Nominatim geocoding and reverse geocoding | `candidate` converts response fields to float, then `GeocodeCandidate` enforces longitude/latitude bounds and finite values; booleans can be converted to numbers before that boundary. Malformed candidates may fail the provider call. |
+| Fixture provider | Synthetic built-in shapes are constructed in code and go through the same shape-only record/footprint models; they are not arbitrary external input. |
+| MCP feature and footprint tools | Delegate to `collect.features` and `collect.buildings`, so they inherit the provider-output gap. Direct geocoding returns provider candidates. |
+| Persisted stage data, direct library `Record` / `BuildingFootprint` | `engine.data.load` and model constructors validate shape and finite ordinates, not geographic range; models can coerce booleans. Imported or tampered stored data can therefore bypass collection checks. |
+| Normalization, combine, deduplication, matching | These consume existing records, round/copy or transfer geometry; they do not establish a range boundary. Rounding can make an invalid near-boundary value appear valid. |
+
+Strict expected-failure tests in `test_coordinate_ingestion_audit.py` document OSM node and
+way range/non-finite/boolean gaps, model boolean coercion and normalization of an invalid
+record. They are known gaps, not passed validation. RR-04 remains open pending a decision
+on shared boundaries and error handling, plus provider, persisted-data and downstream tests.
+
 **Scope.** This repository as it stands on 2026-11-27: commit `86432a7` plus the uncommitted work of Phases A, A2 and B and the GP-16 follow-up (46 modified and 2 deleted files, and 6 new ones). The release under review is the first one, planned as `0.1.0`; every part still says `0.1.0.dev0`.
 
 **Method.** The audit was read-only. No source, test, configuration, dependency or existing document was changed, nothing was installed into the project or the system, and nothing was committed, pushed or published. This report is the only file added. Probes, benchmarks, throwaway environments and the evaluation runs all lived in a scratch folder outside the repository, and the repository's files were fingerprinted (SHA-256) before and after to confirm it. Every result below was produced in this audit unless it says otherwise. **Verified** means a command or probe was run and its output read; **hypothesis** means reasoned from the code but not run.

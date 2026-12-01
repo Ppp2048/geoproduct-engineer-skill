@@ -19,6 +19,7 @@ from geoproduct.engine.data import DataKind, FileSet, RecordSet, file_ref
 from geoproduct.engine.fingerprint import sha256_bytes, short_id
 from geoproduct.engine.stage import StageContext, StageResult, stage
 from geoproduct.errors import GeoProductError
+from geoproduct.geo.coordinates import validate_geometry
 from geoproduct.geo.shapes import anchor, record_shape
 from geoproduct.schemas import (
     Contract,
@@ -76,14 +77,15 @@ def _publish(
                 hint="Set overwrite: true to replace them, or choose another folder or name.",
             )
 
-    refs = []
-    for name, content, fmt, count in files:
-        Workspace.write_bytes_atomic(ctx.output_dir / name, content)
-        refs.append(file_ref(ctx.output_dir, name, fmt, count))
-    copies = []
+    published: dict[Path, bytes] = {ctx.output_dir / name: content for name, content, _, _ in files}
     for target, content in targets:
-        Workspace.write_bytes_atomic(target, content)
-        copies.append(str(target))
+        existing = published.get(target)
+        if existing is not None and existing != content:
+            raise ValueError(f"conflicting publish content for {target}")
+        published[target] = content
+    Workspace.publish_files(ctx.output_dir.parent, published)
+    refs = [file_ref(ctx.output_dir, name, fmt, count) for name, _, fmt, count in files]
+    copies = [str(target) for target, _ in targets]
     if copies:
         ctx.log("files_copied", files=copies)
     return FileSet(files=refs, copies=copies)
@@ -118,6 +120,7 @@ class GeojsonParams(OutputParams):
     "and evidence, plus a dataset manifest (counts, bounds, licences, file hashes).",
 )
 def export_geojson(ctx: StageContext, data: RecordSet, params: GeojsonParams) -> StageResult:
+    _validate_export_geometries(data)
     stem = _stem(ctx, params, ".geojson", ".json")
     collection: dict[str, Any] = {
         "type": "FeatureCollection",
@@ -177,6 +180,16 @@ def _bbox(records: list[Record]) -> tuple[float, float, float, float] | None:
     )
 
 
+def _validate_export_geometries(data: RecordSet) -> None:
+    for record in data.records:
+        try:
+            validate_geometry(record.geometry)
+        except ValueError as exc:
+            raise GeoProductError(
+                ErrorCode.invalid_input, f"Record {record.id} has invalid geometry: {exc}"
+            ) from exc
+
+
 # export.csv --------------------------------------------------------------------------------
 
 FIXED_COLUMNS = (
@@ -221,6 +234,7 @@ class CsvParams(OutputParams):
     "as formulas are escaped.",
 )
 def export_csv(ctx: StageContext, data: RecordSet, params: CsvParams) -> StageResult:
+    _validate_export_geometries(data)
     if params.attributes == "all":
         keys = sorted({k for r in data.records for k in r.attributes})
     else:

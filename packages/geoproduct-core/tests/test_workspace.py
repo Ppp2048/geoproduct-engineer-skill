@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 
+import geoproduct.workspace as workspace_module
 from geoproduct.errors import GeoProductError
 from geoproduct.schemas import ErrorCode, GeoError
 from geoproduct.workspace import DEFAULT_WORKSPACE, SUBDIRS, Workspace
@@ -132,6 +133,118 @@ class TestAtomicWrites:
         Workspace.write_bytes_atomic(target, b"two")
         assert target.read_bytes() == b"two"
         assert [p.name for p in target.parent.iterdir()] == ["x.bin"]
+
+
+class TestPublishTransactions:
+    @pytest.mark.parametrize("fail_at", [1, 2])
+    def test_staging_failure_changes_no_target(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_at: int
+    ) -> None:
+        a, b = tmp_path / "a.json", tmp_path / "b.json"
+        a.write_bytes(b"old-a")
+        b.write_bytes(b"old-b")
+        original = workspace_module._write_staged
+        calls = 0
+
+        def fail_on_selected_stage(path: Path, data: bytes) -> None:
+            nonlocal calls
+            calls += 1
+            if calls == fail_at:
+                raise OSError("injected staging failure")
+            original(path, data)
+
+        monkeypatch.setattr(workspace_module, "_write_staged", fail_on_selected_stage)
+        with pytest.raises(OSError, match="injected staging failure"):
+            Workspace.publish_files(tmp_path, {a: b"new-a", b: b"new-b"})
+        assert (a.read_bytes(), b.read_bytes()) == (b"old-a", b"old-b")
+        assert not list(tmp_path.glob(".geoproduct-publish-*"))
+        assert not list(tmp_path.glob(".*.new"))
+
+    @pytest.mark.parametrize("fail_at", [1, 2, 3, 4])
+    def test_publication_failure_restores_all_existing_files(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_at: int
+    ) -> None:
+        a, b = tmp_path / "a.json", tmp_path / "b.json"
+        a.write_bytes(b"old-a")
+        b.write_bytes(b"old-b")
+        original = workspace_module._transaction_replace
+        calls = 0
+
+        def fail_on_selected_replace(source: Path, target: Path) -> None:
+            nonlocal calls
+            calls += 1
+            if calls == fail_at:
+                raise OSError("injected publication failure")
+            original(source, target)
+
+        monkeypatch.setattr(workspace_module, "_transaction_replace", fail_on_selected_replace)
+        with pytest.raises(OSError, match="injected publication failure"):
+            Workspace.publish_files(tmp_path, {a: b"new-a", b: b"new-b"})
+        assert (a.read_bytes(), b.read_bytes()) == (b"old-a", b"old-b")
+        assert not list(tmp_path.glob(".geoproduct-publish-*"))
+
+    def test_failed_rollback_is_recovered_on_the_next_attempt(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        a, b = tmp_path / "a.json", tmp_path / "b.json"
+        a.write_bytes(b"old-a")
+        b.write_bytes(b"old-b")
+        original = workspace_module._transaction_replace
+        calls = 0
+
+        def fail_during_publish_and_rollback(source: Path, target: Path) -> None:
+            nonlocal calls
+            calls += 1
+            if calls >= 3:
+                raise OSError("injected rollback failure")
+            original(source, target)
+
+        monkeypatch.setattr(
+            workspace_module, "_transaction_replace", fail_during_publish_and_rollback
+        )
+        with pytest.raises(OSError, match="injected rollback failure"):
+            Workspace.publish_files(tmp_path, {a: b"new-a", b: b"new-b"})
+        assert list(tmp_path.glob(".geoproduct-publish-*.json"))
+        monkeypatch.setattr(workspace_module, "_transaction_replace", original)
+        Workspace.recover_publish_transactions(tmp_path)
+        assert (a.read_bytes(), b.read_bytes()) == (b"old-a", b"old-b")
+        assert not list(tmp_path.glob(".geoproduct-publish-*"))
+
+    def test_new_destination_is_removed_when_publication_fails(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        target = tmp_path / "new" / "created.json"
+
+        def fail_install(source: Path, target: Path) -> None:
+            raise OSError("injected publication failure")
+
+        monkeypatch.setattr(workspace_module, "_transaction_replace", fail_install)
+        with pytest.raises(OSError, match="injected publication failure"):
+            Workspace.publish_files(tmp_path, {target: b"new"})
+        assert not target.exists()
+        assert not target.parent.exists()
+
+    def test_concurrent_writers_leave_a_complete_file_set(self, tmp_path: Path) -> None:
+        a, b = tmp_path / "a.json", tmp_path / "b.json"
+        start = threading.Barrier(3)
+        errors: list[BaseException] = []
+
+        def publish(one: bytes, two: bytes) -> None:
+            try:
+                start.wait()
+                Workspace.publish_files(tmp_path, {a: one, b: two})
+            except BaseException as exc:
+                errors.append(exc)
+
+        left = threading.Thread(target=publish, args=(b"a1", b"b1"))
+        right = threading.Thread(target=publish, args=(b"a2", b"b2"))
+        left.start()
+        right.start()
+        start.wait()
+        left.join()
+        right.join()
+        assert not errors
+        assert (a.read_bytes(), b.read_bytes()) in {(b"a1", b"b1"), (b"a2", b"b2")}
 
     def test_failed_write_keeps_the_old_file(
         self, ws: Workspace, monkeypatch: pytest.MonkeyPatch

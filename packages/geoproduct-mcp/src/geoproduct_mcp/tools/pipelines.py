@@ -10,7 +10,7 @@ needs ``confirm: true``, so the agent has to check with the user first.
 """
 
 from collections.abc import Mapping
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 from pydantic import Field, JsonValue
 
@@ -90,6 +90,10 @@ class StageOutput(Contract):
     uses: ShortText
     dataset: DatasetInfo
     preview: list[dict[str, JsonValue]]
+    preview_validation: Literal["partial"] = "partial"
+    """The preview alone does not validate the complete stored dataset."""
+    preview_inspected: Annotated[int, Field(ge=0)]
+    """How many stored items were checked to produce this preview."""
 
 
 class RunResults(Contract):
@@ -327,12 +331,15 @@ def get_pipeline_results(state: ServerState, *, run_id: str) -> Done:
             continue
         dataset_id = f"{run_id}/{stage.stage_id}"
         info = state.datasets.info(dataset_id)
+        sample = state.datasets.load(dataset_id, limit=PREVIEW_ITEMS)
         outputs.append(
             StageOutput(
                 stage_id=stage.stage_id,
                 uses=stage.uses,
                 dataset=info,
-                preview=preview(state.datasets.load(dataset_id, limit=PREVIEW_ITEMS)),
+                preview=preview(sample.data),
+                preview_validation=sample.validation,
+                preview_inspected=sample.inspected,
             )
         )
     result = RunResults(run_id=run_id, status=record.status, outputs=outputs)

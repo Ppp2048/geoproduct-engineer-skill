@@ -11,10 +11,11 @@ from typing import Any
 
 import pytest
 
+import geoproduct.workspace as workspace_module
 from geoproduct.engine import BuildingSet, FileSet, RecordSet, StageDef, StandaloneContext
 from geoproduct.engine.stage import StageResult
 from geoproduct.errors import GeoProductError
-from geoproduct.providers.base import ProviderInfo, UsagePolicy
+from geoproduct.providers.base import BuildingFootprint, Capability, ProviderInfo, UsagePolicy
 from geoproduct.providers.fixture import AREA_BBOX, FixtureProvider
 from geoproduct.providers.registry import ProviderRegistry, default_providers
 from geoproduct.schemas import (
@@ -121,6 +122,106 @@ def test_collect_records_validates_each_record(env: Env) -> None:
     assert result.rejects[0].reason.startswith("id:")
 
 
+@pytest.mark.parametrize("coordinates", [[-181, 0], [181, 0], [0, -91], [0, 91], [1]])
+def test_collect_rejects_invalid_coordinates(env: Env, coordinates: list[float]) -> None:
+    result = env.run(
+        "collect.records",
+        records=[{"id": "bad", "geometry": {"type": "Point", "coordinates": coordinates}}],
+    )
+    assert not result.data.records
+    assert len(result.rejects) == 1
+
+
+def test_collect_checks_nested_coordinates_and_boundaries(env: Env) -> None:
+    good = {"type": "Point", "coordinates": [-180, 90]}
+    bad = {
+        "type": "GeometryCollection",
+        "geometries": [{"type": "LineString", "coordinates": [[0, 0], [0, 91]]}],
+    }
+    result = env.run(
+        "collect.records",
+        records=[{"id": "good", "geometry": good}, {"id": "bad", "geometry": bad}],
+    )
+    assert [r.id for r in result.data.records] == ["good"]
+    assert "outside longitude/latitude range" in result.rejects[0].reason
+
+
+def test_collect_geojson_rejects_out_of_range(env: Env) -> None:
+    path = env.workspace.root / "invalid.geojson"
+    path.write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    {"type": "Feature", "id": "bad", "properties": {}, "geometry": point(10, 95)}
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = env.run("collect.file", path=str(path))
+    assert not result.data.records
+    assert "outside longitude/latitude range" in result.rejects[0].reason
+
+
+@pytest.mark.parametrize(
+    "coordinates", [[], [True, 0], ["1", 0], [0, float("nan")], [0, float("inf")], [0, 0, 0, 0]]
+)
+def test_collect_rejects_malformed_raw_positions(env: Env, coordinates: list[Any]) -> None:
+    path = env.workspace.root / "positions.geojson"
+    path.write_text(
+        json.dumps(
+            {
+                "type": "Feature",
+                "properties": {},
+                "geometry": {"type": "Point", "coordinates": coordinates},
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = env.run("collect.file", path=str(path))
+    assert not result.data.records
+    assert len(result.rejects) == 1
+
+
+def test_collect_mixed_feature_collection(env: Env) -> None:
+    path = env.workspace.root / "mixed.geojson"
+    path.write_text(
+        json.dumps(
+            {
+                "type": "FeatureCollection",
+                "features": [
+                    None,
+                    {
+                        "type": "Feature",
+                        "id": "valid",
+                        "properties": {},
+                        "geometry": point(180, -90),
+                    },
+                    {
+                        "type": "Feature",
+                        "id": "bad",
+                        "properties": {},
+                        "geometry": {"type": "MultiPolygon", "coordinates": [[[[0, 0], [181, 0]]]]},
+                    },
+                ],
+            }
+        ),
+        encoding="utf-8",
+    )
+    result = env.run("collect.file", path=str(path))
+    assert [r.id for r in result.data.records] == ["valid"]
+    assert len(result.rejects) == 2
+
+
+def test_collect_json_records_checks_coordinates(env: Env) -> None:
+    path = env.workspace.root / "records.json"
+    path.write_text(json.dumps([{"id": "bad", "geometry": point(0, 91)}]), encoding="utf-8")
+    result = env.run("collect.file", path=str(path))
+    assert not result.data.records
+    assert len(result.rejects) == 1
+
+
 def test_collect_file_reads_a_csv_and_cites_every_row(env: Env) -> None:
     path = env.workspace.root / "places.csv"
     with path.open("w", newline="", encoding="utf-8") as handle:
@@ -182,6 +283,50 @@ def test_collect_features_cites_the_provider(env: Env) -> None:
     assert all(set(r.evidence_ids) <= cited for r in data.records)
 
 
+def test_provider_features_reject_mixed_invalid_geometry(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = env.providers.require("fixture", Capability.features)
+    original = provider.features
+
+    def mixed(query: Any) -> Any:
+        result = original(query)
+        result.items.append(Record.model_validate({"id": "bad", "geometry": point(181, 0)}))
+        return result
+
+    monkeypatch.setattr(provider, "features", mixed)
+    with pytest.raises(GeoProductError, match="invalid geometry") as caught:
+        env.run("collect.features", provider="fixture", area=AREA, tags={"amenity": "hospital"})
+    assert caught.value.code == ErrorCode.provider_error
+
+
+def test_provider_buildings_reject_invalid_geometry(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    provider = env.providers.require("fixture", Capability.buildings)
+    original = provider.buildings
+
+    def mixed(query: Any) -> Any:
+        result = original(query)
+        result.items.append(
+            BuildingFootprint.model_validate(
+                {
+                    "ref": {"provider": "fixture", "id": "bad"},
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [[[181, 0], [181, 1], [180, 0], [181, 0]]],
+                    },
+                }
+            )
+        )
+        return result
+
+    monkeypatch.setattr(provider, "buildings", mixed)
+    with pytest.raises(GeoProductError, match="invalid geometry") as caught:
+        env.run("collect.buildings", provider="fixture", area=AREA)
+    assert caught.value.code == ErrorCode.provider_error
+
+
 def test_an_empty_answer_adds_no_source(env: Env) -> None:
     """Nothing cites an empty answer, so it must not add a source or a licence duty."""
     result = env.run("collect.features", provider="fixture", area=AREA, tags={"amenity": "zoo"})
@@ -237,6 +382,21 @@ def test_combine_appends_records_and_rejects_repeated_ids(env: Env) -> None:
     assert [r.id for r in result.data.records] == ["a", "b"]
     assert result.rejects[0].record_id == "a"
     assert result.input_count == 3
+
+
+def test_direct_transformation_stages_reject_invalid_geometry(env: Env) -> None:
+    invalid = recordset({"id": "bad", "geometry": point(181, 0)})
+    valid = recordset({"id": "ok", "geometry": point(0, 0)})
+    for name in ("normalize.records", "resolve.deduplicate"):
+        with pytest.raises(ValueError, match="geometry"):
+            env.run(name, invalid)
+    with pytest.raises(GeoProductError, match=r"bad.*invalid geometry"):
+        env.run("enrich.measure", invalid)
+    with pytest.raises(ValueError, match="geometry"):
+        env.run("combine.records", valid, {"other": invalid}, add=[{"stage": "other"}])
+    for name in ("enrich.nearby", "enrich.within"):
+        with pytest.raises(GeoProductError, match=r"bad.*invalid geometry"):
+            env.run(name, valid, {"other": invalid}, reference={"stage": "other"}, name="x")
 
 
 def test_the_fixture_hospital_records_share_only_a_website(env: Env) -> None:
@@ -939,6 +1099,25 @@ def files_of(result: StageResult) -> FileSet:
     return result.data
 
 
+def test_invalid_geometry_stays_auditable_but_cannot_be_exported(env: Env) -> None:
+    data = recordset({"id": "bad", "name": "Bad", "geometry": point(181, 0)})
+    report = env.run("validate.dataset", data)
+    assert any(f.check == "coordinates" and f.record_id == "bad" for f in report.data.findings)
+    with pytest.raises(GeoProductError, match="invalid geometry") as caught:
+        env.run("export.geojson", data)
+    assert caught.value.code == ErrorCode.invalid_input
+
+
+@pytest.mark.parametrize("name", ["export.geojson", "export.csv"])
+def test_direct_export_rejects_invalid_geometry_before_writing(env: Env, name: str) -> None:
+    data = recordset({"id": "bad", "geometry": point(181, 0)})
+    ctx = env.ctx()
+    definition = STAGES[name]
+    with pytest.raises(GeoProductError, match="invalid geometry"):
+        definition(ctx, data, definition.params.model_validate({"name": "bad"}))
+    assert not list(ctx.output_dir.iterdir())
+
+
 def test_geojson_export_carries_provenance_and_a_manifest(env: Env) -> None:
     data = recordset({"id": "a", "name": "A", "geometry": point(0.001, 0.002)})
     data = data.model_copy(update={"sources": [SOURCE.model_copy(update={"licence": "CC0-1.0"})]})
@@ -978,6 +1157,39 @@ def test_copies_never_silently_replace_different_files(env: Env) -> None:
     with pytest.raises(GeoProductError) as caught:
         env.run("export.csv", data, name="out", copy_to=str(env.root / "elsewhere"))
     assert caught.value.code == ErrorCode.path_not_allowed
+
+
+def test_publish_failure_rolls_back_output_and_external_copies(
+    env: Env, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    data = recordset({"id": "a", "name": "A", "geometry": point(0.001, 0.002)})
+    ctx = env.ctx()
+    destination = env.workspace.root / "exports"
+    destination.mkdir()
+    expected = {"places.geojson": b"old-geojson", "places.manifest.json": b"old-manifest"}
+    for name, content in expected.items():
+        (destination / name).write_bytes(content)
+    original = workspace_module._transaction_replace
+    calls = 0
+
+    def fail_before_external_replacement(source: Path, target: Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 3:
+            raise OSError("injected copy failure")
+        original(source, target)
+
+    monkeypatch.setattr(workspace_module, "_transaction_replace", fail_before_external_replacement)
+    with pytest.raises(OSError, match="injected copy failure"):
+        STAGES["export.geojson"](
+            ctx,
+            data,
+            STAGES["export.geojson"].params.model_validate(
+                {"name": "places", "copy_to": str(destination), "overwrite": True}
+            ),
+        )
+    assert not list(ctx.output_dir.iterdir())
+    assert {path.name: path.read_bytes() for path in destination.iterdir()} == expected
 
 
 def test_csv_export_escapes_formulas_but_not_numbers(env: Env) -> None:

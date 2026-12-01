@@ -1,5 +1,6 @@
 """Each tool on its own, called directly (no MCP client), on the offline fixture town."""
 
+import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -7,15 +8,90 @@ from typing import Any
 import httpx2
 import pytest
 
+import geoproduct.workspace as workspace_module
 from geoproduct.engine.data import RecordSet
 from geoproduct.errors import GeoProductError
 from geoproduct.providers.fixture import AREA_BBOX
-from geoproduct.schemas import Area, ErrorCode, Evidence, ExcerptCheck, SourceEvaluation, SourceType
+from geoproduct.schemas import (
+    Area,
+    ErrorCode,
+    Evidence,
+    ExcerptCheck,
+    Record,
+    SourceEvaluation,
+    SourceType,
+)
 from geoproduct_mcp.tools import geography, quality, records, sources
 from geoproduct_mcp.tools.common import Done, Job, ServerState, run_stage
 
 AREA = Area(bbox=AREA_BBOX)
 PAGE = "<html><body><p>Example Clinic opened its west wing in 2019 with 12 beds.</p></body></html>"
+
+
+def test_direct_store_commit_rejects_invalid_geometry_without_files(state: ServerState) -> None:
+    dataset_id, folder = state.datasets.reserve()
+    record = Record(id="bad").model_copy(
+        update={"geometry": {"type": "Point", "coordinates": [181, 0]}}
+    )
+    with pytest.raises(GeoProductError, match=r"bad.*invalid geometry"):
+        state.datasets.commit(
+            dataset_id, RecordSet(records=[record]), name="bad", created_by="test"
+        )
+    assert not list(folder.iterdir())
+
+
+def test_direct_store_commit_failure_preserves_complete_existing_dataset(
+    state: ServerState, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    dataset_id, folder = state.datasets.reserve()
+    state.datasets.commit(
+        dataset_id, RecordSet(records=[Record(id="old")]), name="old", created_by="test"
+    )
+    original_files = {path.name: path.read_bytes() for path in folder.iterdir()}
+    replace = workspace_module._transaction_replace
+    calls = 0
+
+    def fail_last_replacement(source: Path, target: Path) -> None:
+        nonlocal calls
+        calls += 1
+        if calls == 6:
+            raise OSError("injected dataset commit failure")
+        replace(source, target)
+
+    monkeypatch.setattr(workspace_module, "_transaction_replace", fail_last_replacement)
+    with pytest.raises(OSError, match="injected dataset commit failure"):
+        state.datasets.commit(
+            dataset_id, RecordSet(records=[Record(id="new")]), name="new", created_by="test"
+        )
+    assert {path.name: path.read_bytes() for path in folder.iterdir()} == original_files
+
+
+def test_mcp_export_rejects_tampered_geometry_before_publishing(
+    state: ServerState, job: Job, tmp_path: Path
+) -> None:
+    created = out(
+        records.create_dataset(
+            state,
+            job,
+            records=[{"id": "bad", "geometry": {"type": "Point", "coordinates": [0, 0]}}],
+        )
+    )
+    dataset = created["dataset"]
+    path = state.workspace.root / dataset["folder"] / "records.geojson"
+    content = json.loads(path.read_text(encoding="utf-8"))
+    content["features"][0]["geometry"]["coordinates"] = [181, 0]
+    path.write_text(json.dumps(content), encoding="utf-8")
+    destination = tmp_path / "exports"
+    with pytest.raises(GeoProductError, match="invalid geometry"):
+        quality.export_geo_dataset(
+            state,
+            job,
+            dataset_id=dataset["dataset_id"],
+            format="geojson",
+            name="bad",
+            copy_to=str(destination),
+        )
+    assert not destination.exists() or not list(destination.iterdir())
 
 
 def out(done: Done) -> dict[str, Any]:

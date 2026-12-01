@@ -12,6 +12,7 @@ from geoproduct.engine.data import BuildingSet, DataKind, RecordSet
 from geoproduct.engine.fingerprint import sha256_file, short_id
 from geoproduct.engine.stage import Reject, StageContext, StageResult, stage
 from geoproduct.errors import GeoProductError
+from geoproduct.geo.coordinates import validate_geometry
 from geoproduct.providers.base import BuildingQuery, Capability, FeatureQuery, TagValue
 from geoproduct.schemas import (
     Area,
@@ -61,16 +62,16 @@ def _validated(items: list[dict[str, JsonValue]]) -> tuple[list[Record], list[Re
     seen: set[str] = set()
     for index, item in enumerate(items):
         try:
+            _check_input_geometry(item.get("geometry"))
             record = Record.model_validate(item)
-        except ValidationError as exc:
-            first = exc.errors()[0]
-            where = ".".join(str(p) for p in first["loc"]) or "record"
+            _check_record_coordinates(record)
+        except (ValidationError, ValueError) as exc:
             rid = item.get("id")
             rejects.append(
                 Reject(
                     index=index,
                     record_id=str(rid)[:200] if isinstance(rid, str) and rid else None,
-                    reason=f"{where}: {first['msg']}"[:2000],
+                    reason=_first_error(exc),
                 )
             )
             continue
@@ -80,6 +81,14 @@ def _validated(items: list[dict[str, JsonValue]]) -> tuple[list[Record], list[Re
         seen.add(record.id)
         records.append(record)
     return records, rejects
+
+
+def _check_input_geometry(geometry: Any, nesting: int = 0) -> None:
+    validate_geometry(geometry, nesting)
+
+
+def _check_record_coordinates(record: Record) -> None:
+    validate_geometry(record.geometry)
 
 
 # collect.file ------------------------------------------------------------------------------
@@ -339,7 +348,9 @@ def _read_features(
             f"The file declares the coordinate system '{crs}'. GeoJSON must be WGS 84.",
             hint="Reproject the file to WGS 84 (EPSG:4326) longitude/latitude first.",
         )
-    features = content["features"] if content["type"] == "FeatureCollection" else [content]
+    features = content.get("features") if content["type"] == "FeatureCollection" else [content]
+    if not isinstance(features, list):
+        raise GeoProductError(ErrorCode.invalid_input, "GeoJSON features must be an array.")
     if len(features) > params.max_rows:
         raise GeoProductError(ErrorCode.too_large, "The file has more than max_rows features.")
     carried_sources = [Source.model_validate(s) for s in content.get("sources", [])]
@@ -352,14 +363,21 @@ def _read_features(
     for index, feature in enumerate(features):
         if index % 500 == 0:
             ctx.check()
+        if not isinstance(feature, dict) or not isinstance(feature.get("properties") or {}, dict):
+            rejects.append(Reject(index=index, reason="feature must be an object with properties"))
+            continue
         properties = dict(feature.get("properties") or {})
         try:
+            if feature.get("type") != "Feature":
+                raise ValueError("not a GeoJSON Feature")
+            _check_input_geometry(feature.get("geometry"))
             if properties.get("schema_version") == "geoproduct/v1":
                 record = Record.from_feature(feature)
                 own_evidence = True
             else:
                 record = _generic_record(feature, properties, params, stem, index)
                 own_evidence = False
+            _check_record_coordinates(record)
         except (ValidationError, ValueError) as exc:
             rid = feature.get("id") or properties.get("id")
             rejects.append(
@@ -456,6 +474,12 @@ def collect_features(ctx: StageContext, data: None, params: FeaturesParams) -> S
     evidence: list[Evidence] = []
     seen: set[str] = set()
     for record in result.items:
+        try:
+            validate_geometry(record.geometry)
+        except ValueError as exc:
+            raise GeoProductError(
+                ErrorCode.provider_error, f"Provider returned invalid geometry: {exc}"
+            ) from exc
         if record.id in seen:
             continue
         seen.add(record.id)
@@ -492,6 +516,13 @@ def collect_buildings(ctx: StageContext, data: None, params: BuildingsParams) ->
     ctx.check()
     query = BuildingQuery(area=params.area, limit=params.limit)
     result = provider.buildings(query)
+    for building in result.items:
+        try:
+            validate_geometry(building.geometry)
+        except ValueError as exc:
+            raise GeoProductError(
+                ErrorCode.provider_error, f"Provider returned invalid geometry: {exc}"
+            ) from exc
     notes = _check_truncated(result.truncated, params.limit, params.allow_truncated)
     source = provider_source(provider.info, "buildings", query, result)
     return StageResult(

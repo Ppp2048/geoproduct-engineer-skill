@@ -16,9 +16,10 @@ The rules, in order:
 from dataclasses import dataclass
 
 from shapely import STRtree
-from shapely.geometry import Point
+from shapely.geometry import Point, mapping
 from shapely.geometry.base import BaseGeometry
 
+from geoproduct.geo.coordinates import validate_geometry
 from geoproduct.geo.metric import distance_m, metres_to_degrees
 from geoproduct.geo.shapes import to_shape
 from geoproduct.providers.base import BuildingFootprint
@@ -59,11 +60,14 @@ class _Candidate:
 
 class BuildingIndex:
     def __init__(self, buildings: list[BuildingFootprint]) -> None:
+        for building in buildings:
+            validate_geometry(building.geometry)
         self.buildings = buildings
         self.shapes: list[BaseGeometry] = [to_shape(b.geometry) for b in buildings]
         self.tree = STRtree(self.shapes)
 
     def near(self, point: Point, radius_m: float) -> list[int]:
+        validate_geometry(mapping(point))
         reach = metres_to_degrees(radius_m, float(point.y))
         return [int(i) for i in self.tree.query(point.buffer(reach))]
 
@@ -98,6 +102,9 @@ def match_record(
     *,
     precision_m: float | None = None,
 ) -> BuildingMatch:
+    validate_geometry(record.geometry)
+    if position is not None:
+        validate_geometry(mapping(position))
     if position is None:
         return BuildingMatch(
             status=MatchStatus.none,

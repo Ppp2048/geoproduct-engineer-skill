@@ -19,6 +19,7 @@ from collections.abc import Mapping
 from typing import Any, Final
 
 from geoproduct.errors import GeoProductError
+from geoproduct.geo.coordinates import validate_position
 from geoproduct.geo.metric import haversine_m
 from geoproduct.geo.shapes import area_shape
 from geoproduct.providers import osm
@@ -135,7 +136,11 @@ class NominatimProvider(Provider):
         if query.language:
             params["accept-language"] = query.language
         result = self.client.get_json(f"{self.endpoint}/search", params)
-        items = result.data if isinstance(result.data, list) else []
+        if not isinstance(result.data, list) or not all(isinstance(x, dict) for x in result.data):
+            raise GeoProductError(
+                ErrorCode.provider_error, "Nominatim returned an invalid search response."
+            )
+        items = result.data
         candidates = [c for item in items if (c := candidate(item)) is not None]
         return self._result(candidates, result, truncated=len(items) >= query.limit)
 
@@ -150,7 +155,11 @@ class NominatimProvider(Provider):
         if query.language:
             params["accept-language"] = query.language
         result = self.client.get_json(f"{self.endpoint}/reverse", params)
-        found = candidate(result.data) if isinstance(result.data, dict) else None
+        if not isinstance(result.data, dict):
+            raise GeoProductError(
+                ErrorCode.provider_error, "Nominatim returned an invalid reverse response."
+            )
+        found = candidate(result.data)
         return self._result([found] if found else [], result, truncated=False)
 
     def _result(
@@ -170,13 +179,29 @@ class NominatimProvider(Provider):
 
 def candidate(item: Mapping[str, Any]) -> GeocodeCandidate | None:
     """A candidate from one Nominatim ``jsonv2`` result; ``None`` for an error answer."""
-    try:
-        lat, lon = float(item["lat"]), float(item["lon"])
-    except (KeyError, TypeError, ValueError):
+    if "error" in item and "lat" not in item and "lon" not in item:
         return None
-    details = item.get("address") or {}
+    try:
+        if isinstance(item["lat"], bool) or isinstance(item["lon"], bool):
+            raise ValueError("boolean coordinate")
+        lat, lon = float(item["lat"]), float(item["lon"])
+        validate_position((lon, lat))
+    except (KeyError, TypeError, ValueError, OverflowError) as exc:
+        raise GeoProductError(
+            ErrorCode.provider_error, "Nominatim returned invalid coordinates."
+        ) from exc
+    details = item.get("address")
+    if details is None:
+        details = {}
+    if not isinstance(details, Mapping):
+        raise GeoProductError(ErrorCode.provider_error, "Nominatim returned an invalid address.")
     found = _address(details)
-    rank = int(item.get("place_rank") or 0)
+    try:
+        rank = int(item.get("place_rank") or 0)
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise GeoProductError(
+            ErrorCode.provider_error, "Nominatim returned an invalid place rank."
+        ) from exc
     if found is not None and found.house_number:
         kind = LocationKind.address_point
     elif rank >= 28:
@@ -185,6 +210,10 @@ def candidate(item: Mapping[str, Any]) -> GeocodeCandidate | None:
         kind = LocationKind.approximate
     bbox, precision = _extent(item.get("boundingbox"))
     category = f"{item.get('category')}={item.get('type')}" if item.get("category") else None
+    if item.get("osm_type") and "osm_id" not in item:
+        raise GeoProductError(
+            ErrorCode.provider_error, "Nominatim returned an incomplete OSM reference."
+        )
     ref = f"{item['osm_type']}/{item['osm_id']}" if item.get("osm_type") else None
     label = str(item.get("display_name") or item.get("name") or f"{lat:.6f}, {lon:.6f}")
     return GeocodeCandidate(
@@ -217,12 +246,20 @@ def _address(details: Mapping[str, Any]) -> Address | None:
 
 def _extent(box: Any) -> tuple[tuple[float, float, float, float] | None, float | None]:
     """The result's bounding box, and half its diagonal in metres as the precision."""
+    if box is None:
+        return None, None
     try:
+        if not isinstance(box, (list, tuple)) or any(isinstance(v, bool) for v in box):
+            raise ValueError("invalid bounding box")
         south, north, west, east = (float(v) for v in box)
-    except (TypeError, ValueError):
-        return None, None
-    if not (south <= north and south >= -90 and north <= 90):
-        return None, None
+        validate_position((west, south))
+        validate_position((east, north))
+        if south > north:
+            raise ValueError("south exceeds north")
+    except (TypeError, ValueError, OverflowError) as exc:
+        raise GeoProductError(
+            ErrorCode.provider_error, "Nominatim returned an invalid bounding box."
+        ) from exc
     half_diagonal = haversine_m(west, south, east, north) / 2
     precision = max(1.0, round(half_diagonal, 0)) if math.isfinite(half_diagonal) else None
     return (west, south, east, north), precision

@@ -78,6 +78,8 @@ def test_a_run_finishes_in_the_background_and_its_outputs_are_datasets(
     scored = next(o for o in outputs.values() if o["uses"] == "quality.confidence")
     assert scored["dataset"]["dataset_id"] == f"{run_id}/{scored['stage_id']}"
     assert scored["preview"]
+    assert scored["preview_validation"] == "partial"
+    assert scored["preview_inspected"] == len(scored["preview"])
     exported = out(
         quality.export_geo_dataset(
             state, job, dataset_id=scored["dataset"]["dataset_id"], format="csv", name="from-run"

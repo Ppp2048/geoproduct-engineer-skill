@@ -38,6 +38,14 @@ def square(x: float, y: float, d: float) -> list[dict[str, float]]:
     return [{"lon": px, "lat": py} for px, py in points]
 
 
+def relation_way(points: list[tuple[float, float]], role: str = "outer") -> dict[str, object]:
+    return {
+        "type": "way",
+        "role": role,
+        "geometry": [{"lon": lon, "lat": lat} for lon, lat in points],
+    }
+
+
 NOMINATIM_SEARCH = [
     {
         "place_id": 1,
@@ -227,6 +235,85 @@ def test_multipolygon_relations_are_assembled_with_their_holes() -> None:
     assert shape.area == pytest.approx(0.002**2 - 0.001**2)
 
 
+def test_multipolygon_members_join_only_at_matching_endpoints() -> None:
+    relation = {
+        "type": "relation",
+        "tags": {"type": "multipolygon"},
+        "members": [
+            relation_way([(1, 1), (1, 0)]),
+            relation_way([(0, 0), (0, 1)]),
+            relation_way([(1, 0), (0, 0)]),
+            relation_way([(0, 1), (1, 1)]),
+        ],
+    }
+    shape = osm.element_shape(relation)
+    assert shape is not None
+    assert shape.geom_type == "Polygon"
+    assert shape.is_valid
+    assert shape.area == pytest.approx(1.0)
+    assert shape.covers(osm.Point(0.5, 0.5))
+
+
+def test_multipolygon_preserves_holes_and_multiple_disjoint_outers() -> None:
+    relation = {
+        "type": "relation",
+        "tags": {"type": "multipolygon"},
+        "members": [
+            relation_way([(0, 0), (4, 0), (4, 4), (0, 4), (0, 0)]),
+            relation_way([(10, 0), (12, 0), (12, 2), (10, 2), (10, 0)]),
+            relation_way([(1, 1), (2, 1), (2, 2), (1, 2), (1, 1)], "inner"),
+        ],
+    }
+    shape = osm.element_shape(relation)
+    assert shape is not None
+    assert shape.geom_type == "MultiPolygon"
+    assert shape.is_valid
+    assert shape.area == pytest.approx(19.0)
+    assert not shape.covers(osm.Point(1.5, 1.5))
+    assert shape.covers(osm.Point(0.5, 0.5))
+    assert shape.covers(osm.Point(11, 1))
+
+
+@pytest.mark.parametrize(
+    "members",
+    [
+        [
+            relation_way([(0, 0), (1, 0)]),
+            relation_way([(1, 0), (1, 1)]),
+            relation_way([(1, 1), (0, 1)]),
+        ],
+        [
+            relation_way([(0, 0), (1, 0)]),
+            {"type": "way", "role": "outer"},
+        ],
+        [
+            relation_way([(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]),
+            {"type": "way", "role": "outer", "geometry": [{"lon": 2}]},
+        ],
+    ],
+)
+def test_multipolygon_rejects_disconnected_or_malformed_members(
+    members: list[dict[str, object]],
+) -> None:
+    with pytest.raises(ValueError, match="geometry: relation"):
+        osm.element_shape(
+            {"type": "relation", "tags": {"type": "multipolygon"}, "members": members}
+        )
+
+
+def test_multipolygon_rejects_inner_ring_outside_every_outer() -> None:
+    relation = {
+        "type": "relation",
+        "tags": {"type": "multipolygon"},
+        "members": [
+            relation_way([(0, 0), (1, 0), (1, 1), (0, 1), (0, 0)]),
+            relation_way([(2, 2), (3, 2), (3, 3), (2, 3), (2, 2)], "inner"),
+        ],
+    }
+    with pytest.raises(ValueError, match="inner ring is not contained"):
+        osm.element_shape(relation)
+
+
 def test_heights_and_levels_are_read_only_when_plainly_stated() -> None:
     assert osm.number("12") == 12.0
     assert osm.number("12.5 m") == 12.5
@@ -266,6 +353,21 @@ def test_nominatim_reverse_with_no_result_is_empty(tmp_path: Path) -> None:
     providers = registry(tmp_path, {"/reverse": {"error": "Unable to geocode"}})
     result = providers.get("nominatim").reverse_geocode(ReverseGeocodeQuery(lon=0, lat=0))
     assert result.items == []
+
+
+@pytest.mark.parametrize("answer", [{"unexpected": True}, [{"lat": "0", "lon": "0"}, None]])
+def test_nominatim_rejects_malformed_search_envelope(tmp_path: Path, answer: Any) -> None:
+    providers = registry(tmp_path, {"/search": answer})
+    with pytest.raises(GeoProductError, match="invalid search response") as caught:
+        providers.get("nominatim").geocode(GeocodeQuery(text="Example"))
+    assert caught.value.code == ErrorCode.provider_error
+
+
+def test_nominatim_rejects_malformed_reverse_envelope(tmp_path: Path) -> None:
+    providers = registry(tmp_path, {"/reverse": []})
+    with pytest.raises(GeoProductError, match="invalid reverse response") as caught:
+        providers.get("nominatim").reverse_geocode(ReverseGeocodeQuery(lon=0, lat=0))
+    assert caught.value.code == ErrorCode.provider_error
 
 
 def test_public_endpoints_need_a_user_agent(tmp_path: Path) -> None:

@@ -11,6 +11,7 @@ from typing import Annotated, Any
 
 from pydantic import Field, JsonValue, StringConstraints, model_validator
 
+from geoproduct.geo.coordinates import validate_geometry
 from geoproduct.schemas._base import (
     SCHEMA_VERSION,
     Contract,
@@ -188,7 +189,16 @@ class Record(Contract):
         return self
 
     def to_feature(self) -> dict[str, Any]:
-        """The record as a GeoJSON Feature; everything except id and geometry goes in properties."""
+        """The record as a checked WGS84 GeoJSON Feature.
+
+        Generic model dumps remain shape-only for auditing, but a GeoJSON Feature is a
+        geographic publication boundary. Validate again so ``model_copy(update=...)`` cannot
+        emit invalid geometry.
+        """
+        try:
+            validate_geometry(self.geometry)
+        except ValueError as exc:
+            raise ValueError(f"Record {self.id} has invalid geometry: {exc}") from None
         properties = self.model_dump(mode="json", exclude_none=True)
         record_id = properties.pop("id")
         geometry = properties.pop("geometry", None)
@@ -200,6 +210,12 @@ class Record(Contract):
             raise ValueError("not a GeoJSON Feature")
         properties = dict(feature.get("properties") or {})
         record_id = feature.get("id", properties.get("id"))
+        try:
+            validate_geometry(feature.get("geometry"))
+        except ValueError as exc:
+            raise ValueError(
+                f"Record {record_id or '<unknown>'} has invalid geometry: {exc}"
+            ) from None
         return cls.model_validate(
             {**properties, "id": record_id, "geometry": feature.get("geometry")}
         )

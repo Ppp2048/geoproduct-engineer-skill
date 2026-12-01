@@ -70,6 +70,7 @@ from shapely import STRtree
 from shapely.geometry import Point
 
 from geoproduct.engine.fingerprint import short_id
+from geoproduct.geo.coordinates import validate_geometry
 from geoproduct.geo.metric import distance_m, metres_to_degrees
 from geoproduct.geo.shapes import anchor, record_shape
 from geoproduct.resolve.text import address_key, best_similarity, fold, name_key
@@ -435,6 +436,8 @@ def _by_level(ids: Values, level: dict[tuple[str, str], Level]) -> dict[Level, V
 
 
 def resolve(records: list[Record], settings: DedupeSettings) -> Resolution:
+    for record in records:
+        validate_geometry(record.geometry)
     positions = [_position(r) for r in records]
     names = [[n for n in (r.name, *r.aliases) if n] for r in records]
     values = [identifiers(r, settings.keys) for r in records]

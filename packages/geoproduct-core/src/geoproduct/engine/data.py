@@ -6,14 +6,16 @@ result; their sources and evidence go next to them in ``provenance.json``.
 
 import codecs
 import json
+from dataclasses import dataclass, field
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from pydantic import Field
 
-from geoproduct.engine.fingerprint import sha256_file
+from geoproduct.engine.fingerprint import sha256_bytes, sha256_file
 from geoproduct.errors import GeoProductError
+from geoproduct.geo.coordinates import validate_geometry
 from geoproduct.providers.base import BuildingFootprint
 from geoproduct.schemas import (
     Contract,
@@ -68,6 +70,26 @@ class FileSet(Contract):
 
 StageData = RecordSet | BuildingSet | QualityReport | FileSet
 
+
+@dataclass(frozen=True)
+class PreparedFile:
+    """One fully serialized stage file, ready for a shared publish transaction."""
+
+    name: str
+    content: bytes
+    format: str
+    record_count: int | None = None
+
+
+@dataclass(frozen=True)
+class StagePreview:
+    """A bounded sample, never evidence that the whole stored output is valid."""
+
+    data: StageData
+    inspected: int
+    validation: Literal["partial"] = field(default="partial", init=False)
+
+
 KIND_OF: dict[type[Contract], DataKind] = {
     RecordSet: DataKind.records,
     BuildingSet: DataKind.buildings,
@@ -105,50 +127,125 @@ def file_ref(folder: Path, name: str, fmt: str, record_count: int | None = None)
     )
 
 
-def _write(path: Path, value: Any, *, compact: bool) -> None:
+def _json_bytes(value: Any, *, compact: bool) -> bytes:
     if compact:
         text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
     else:
         text = json.dumps(value, ensure_ascii=False, indent=2)
-    Workspace.write_bytes_atomic(path, (text + "\n").encode("utf-8"))
+    return (text + "\n").encode("utf-8")
 
 
 def building_feature(building: BuildingFootprint) -> dict[str, Any]:
+    """A checked WGS84 GeoJSON Feature for a building footprint."""
+    feature_id = f"{building.ref.provider}:{building.ref.id}"
+    try:
+        validate_geometry(building.geometry)
+    except ValueError as exc:
+        raise ValueError(f"Building {feature_id} has invalid geometry: {exc}") from None
     properties = building.model_dump(mode="json", exclude_none=True)
     geometry = properties.pop("geometry")
-    feature_id = f"{building.ref.provider}:{building.ref.id}"
     return {"type": "Feature", "id": feature_id, "geometry": geometry, "properties": properties}
 
 
-def save(data: StageData, folder: Path) -> list[FileRef]:
-    """Write a stage's data into its folder and describe the files written."""
-    folder.mkdir(parents=True, exist_ok=True)
+def _validate_stored_geometry(feature: dict[str, Any], index: int | None = None) -> None:
+    try:
+        if (
+            not isinstance(feature, dict)
+            or feature.get("type") != "Feature"
+            or "geometry" not in feature
+        ):
+            raise ValueError("expected a GeoJSON Feature with a geometry member")
+        validate_geometry(feature.get("geometry"))
+    except ValueError as exc:
+        identity = str(
+            (feature.get("id") if isinstance(feature, dict) else None) or f"feature {index}"
+        )[:200]
+        raise GeoProductError(
+            ErrorCode.invalid_input, f"Stored stage output {identity} has invalid geometry: {exc}"
+        ) from exc
+
+
+def prepared_files(data: StageData) -> list[PreparedFile]:
+    """Validate and serialize a complete stage output without changing a destination."""
+    if not isinstance(data, (RecordSet, BuildingSet, QualityReport, FileSet)):
+        raise TypeError(f"not stage data: {type(data).__name__}")
+    record_features: list[dict[str, Any]] | None = None
+    building_features: list[dict[str, Any]] | None = None
+    try:
+        if isinstance(data, RecordSet):
+            record_features = [record.to_feature() for record in data.records]
+        elif isinstance(data, BuildingSet):
+            building_features = [building_feature(building) for building in data.buildings]
+    except ValueError as exc:
+        raise GeoProductError(ErrorCode.invalid_input, str(exc)) from None
     match data:
         case RecordSet():
-            features = [record.to_feature() for record in data.records]
-            _write(folder / "records.geojson", _collection(features), compact=True)
+            assert record_features is not None
             provenance = data.model_dump(mode="json", exclude={"records"}, exclude_none=True)
-            _write(folder / "provenance.json", provenance, compact=True)
             return [
-                file_ref(folder, "records.geojson", "geojson", len(data.records)),
-                file_ref(folder, "provenance.json", "json"),
+                PreparedFile(
+                    "records.geojson",
+                    _json_bytes(_collection(record_features), compact=True),
+                    "geojson",
+                    len(data.records),
+                ),
+                PreparedFile("provenance.json", _json_bytes(provenance, compact=True), "json"),
             ]
         case BuildingSet():
-            features = [building_feature(b) for b in data.buildings]
-            _write(folder / "buildings.geojson", _collection(features), compact=True)
+            assert building_features is not None
             provenance = data.model_dump(mode="json", exclude={"buildings"}, exclude_none=True)
-            _write(folder / "provenance.json", provenance, compact=True)
             return [
-                file_ref(folder, "buildings.geojson", "geojson", len(data.buildings)),
-                file_ref(folder, "provenance.json", "json"),
+                PreparedFile(
+                    "buildings.geojson",
+                    _json_bytes(_collection(building_features), compact=True),
+                    "geojson",
+                    len(data.buildings),
+                ),
+                PreparedFile("provenance.json", _json_bytes(provenance, compact=True), "json"),
             ]
         case QualityReport():
-            _write(folder / "report.json", data.model_dump(mode="json"), compact=False)
-            return [file_ref(folder, "report.json", "json")]
+            return [
+                PreparedFile(
+                    "report.json", _json_bytes(data.model_dump(mode="json"), compact=False), "json"
+                )
+            ]
         case FileSet():
-            _write(folder / "files.json", data.model_dump(mode="json"), compact=False)
-            return [*data.files, file_ref(folder, "files.json", "json")]
+            return [
+                PreparedFile(
+                    "files.json", _json_bytes(data.model_dump(mode="json"), compact=False), "json"
+                )
+            ]
     raise TypeError(f"not stage data: {type(data).__name__}")
+
+
+def refs_for(files: list[PreparedFile], inherited: list[FileRef] | None = None) -> list[FileRef]:
+    """File references for prepared data, before the bytes are published."""
+    return [
+        *(inherited or []),
+        *[
+            FileRef(
+                path=file.name,
+                sha256=sha256_bytes(file.content),
+                format=file.format,
+                size_bytes=len(file.content),
+                record_count=file.record_count,
+            )
+            for file in files
+        ],
+    ]
+
+
+def publish_prepared(folder: Path, files: list[PreparedFile]) -> None:
+    """Publish all prepared files as one recoverable transaction."""
+    Workspace.publish_files(folder.parent, {folder / file.name: file.content for file in files})
+
+
+def save(data: StageData, folder: Path) -> list[FileRef]:
+    """Write a complete stage output through one recoverable publish transaction."""
+    files = prepared_files(data)
+    publish_prepared(folder, files)
+    inherited = data.files if isinstance(data, FileSet) else []
+    return refs_for(files, inherited)
 
 
 def load(kind: DataKind, folder: Path) -> StageData:
@@ -156,11 +253,15 @@ def load(kind: DataKind, folder: Path) -> StageData:
         match kind:
             case DataKind.records:
                 features = _read(folder / "records.geojson")["features"]
+                for index, feature in enumerate(features):
+                    _validate_stored_geometry(feature, index)
                 provenance = _read(folder / "provenance.json")
                 records = [Record.from_feature(f) for f in features]
                 return RecordSet.model_validate({**provenance, "records": records})
             case DataKind.buildings:
                 features = _read(folder / "buildings.geojson")["features"]
+                for index, feature in enumerate(features):
+                    _validate_stored_geometry(feature, index)
                 provenance = _read(folder / "provenance.json")
                 buildings = [{**f["properties"], "geometry": f["geometry"]} for f in features]
                 return BuildingSet.model_validate({**provenance, "buildings": buildings})
@@ -173,26 +274,44 @@ def load(kind: DataKind, folder: Path) -> StageData:
     raise TypeError(f"unknown data kind: {kind}")
 
 
-def head(kind: DataKind, folder: Path, limit: int) -> StageData:
+def head(kind: DataKind, folder: Path, limit: int) -> StagePreview:
     """The first ``limit`` records or buildings of a stored output, without its sources and
     evidence. The GeoJSON is read as a stream, only as far as those items go, so a preview
     of a large output does not load all of it (audit GP-09). A report or a file list is
     small and is loaded whole, and so is a GeoJSON file laid out otherwise than
     :func:`save` writes it."""
+    if limit < 0:
+        raise ValueError("preview limit must not be negative")
     try:
         match kind:
             case DataKind.records:
                 features = _head_features(folder / "records.geojson", limit)
                 if features is not None:
-                    return RecordSet(records=[Record.from_feature(f) for f in features])
+                    for index, feature in enumerate(features):
+                        _validate_stored_geometry(feature, index)
+                    return StagePreview(
+                        RecordSet(records=[Record.from_feature(f) for f in features]), len(features)
+                    )
             case DataKind.buildings:
                 features = _head_features(folder / "buildings.geojson", limit)
                 if features is not None:
+                    for index, feature in enumerate(features):
+                        _validate_stored_geometry(feature, index)
                     buildings = [{**f["properties"], "geometry": f["geometry"]} for f in features]
-                    return BuildingSet.model_validate({"buildings": buildings})
+                    return StagePreview(
+                        BuildingSet.model_validate({"buildings": buildings}), len(features)
+                    )
     except (OSError, ValueError, KeyError) as exc:
         raise _unreadable(folder, exc) from exc
-    return load(kind, folder)
+    full = load(kind, folder)
+    sample: StageData
+    if isinstance(full, RecordSet):
+        sample = full.model_copy(update={"records": full.records[:limit]})
+    elif isinstance(full, BuildingSet):
+        sample = full.model_copy(update={"buildings": full.buildings[:limit]})
+    else:
+        sample = full
+    return StagePreview(sample, item_count(full))
 
 
 COLLECTION_START: Final = '{"type":"FeatureCollection","features":['

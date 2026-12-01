@@ -16,13 +16,13 @@ import shutil
 from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
-from typing import Annotated, Final
+from typing import Annotated, Final, overload
 
 from pydantic import AwareDatetime, Field
 
 from geoproduct.engine import Runner
 from geoproduct.engine import data as stage_data
-from geoproduct.engine.data import DataKind, StageData, item_count, kind_of
+from geoproduct.engine.data import DataKind, StageData, StagePreview, item_count, kind_of
 from geoproduct.engine.stage import Reject
 from geoproduct.engine.store import now
 from geoproduct.errors import GeoProductError
@@ -90,10 +90,13 @@ class DatasetStore:
         rejects: Sequence[Reject] = (),
     ) -> DatasetInfo:
         folder = self.workspace.path("datasets", dataset_id)
-        files = stage_data.save(data, folder)
+        prepared = stage_data.prepared_files(data)
+        inherited = data.files if isinstance(data, stage_data.FileSet) else []
+        files = stage_data.refs_for(prepared, inherited)
+        extra: list[stage_data.PreparedFile] = []
         if rejects:
             lines = "".join(r.model_dump_json(exclude_none=True) + "\n" for r in rejects)
-            Workspace.write_bytes_atomic(folder / "rejects.jsonl", lines.encode("utf-8"))
+            extra.append(stage_data.PreparedFile("rejects.jsonl", lines.encode("utf-8"), "jsonl"))
         kind = kind_of(data)
         assert kind is not None
         info = DatasetInfo(
@@ -109,7 +112,14 @@ class DatasetStore:
             folder=folder.relative_to(self.workspace.root).as_posix(),
             files=files,
         )
-        self.workspace.write_json(folder / "dataset.json", info)
+        extra.append(
+            stage_data.PreparedFile(
+                "dataset.json",
+                (info.model_dump_json(indent=2, by_alias=True) + "\n").encode("utf-8"),
+                "json",
+            )
+        )
+        stage_data.publish_prepared(folder, [*prepared, *extra])
         return info
 
     def info(self, dataset_id: str) -> DatasetInfo:
@@ -122,7 +132,13 @@ class DatasetStore:
             return self._run_output_info(*match.groups())
         raise _unknown_dataset(dataset_id)
 
-    def load(self, dataset_id: str, *, limit: int | None = None) -> StageData:
+    @overload
+    def load(self, dataset_id: str, *, limit: None = None) -> StageData: ...
+
+    @overload
+    def load(self, dataset_id: str, *, limit: int) -> StagePreview: ...
+
+    def load(self, dataset_id: str, *, limit: int | None = None) -> StageData | StagePreview:
         """A stored dataset; with ``limit``, only its first items, for a preview (audit
         GP-09)."""
         if DATASET_ID.match(dataset_id):
@@ -134,7 +150,9 @@ class DatasetStore:
         if match := RUN_OUTPUT_ID.match(dataset_id):
             run_id, stage_id = match.groups()
             self._run_output_info(run_id, stage_id)
-            return self.runner.output(run_id, stage_id, limit=limit)
+            if limit is not None:
+                return self.runner.output(run_id, stage_id, limit=limit)
+            return self.runner.output(run_id, stage_id)
         raise _unknown_dataset(dataset_id)
 
     def _run_output_info(self, run_id: str, stage_id: str) -> DatasetInfo:

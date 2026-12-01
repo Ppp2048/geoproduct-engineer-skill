@@ -127,6 +127,24 @@ def incomplete(data: Any) -> GeoProductError | None:
             details={"provider": "overpass"},
             hint="Check the endpoint setting; try again later.",
         )
+    if any(not isinstance(element, dict) for element in data["elements"]):
+        return GeoProductError(
+            ErrorCode.provider_error,
+            "Overpass returned a non-object element; the answer cannot be used safely.",
+            details={"provider": "overpass"},
+        )
+    if any(
+        element.get("type") not in ("node", "way", "relation")
+        or isinstance(element.get("id"), bool)
+        or not isinstance(element.get("id"), int)
+        or element["id"] <= 0
+        for element in data["elements"]
+    ):
+        return GeoProductError(
+            ErrorCode.provider_error,
+            "Overpass returned an element with an invalid type or id.",
+            details={"provider": "overpass"},
+        )
     remark = str(data.get("remark") or "")
     if any(word in remark.lower() for word in PARTIAL_REMARKS):
         timed_out = "timed out" in remark.lower() or "timeout" in remark.lower()
@@ -227,7 +245,7 @@ class OverpassProvider(Provider):
             self.endpoint, {"data": text}, timeout_s=self.timeout_s + 30, check=incomplete
         )
         data = result.data
-        elements = [e for e in data["elements"] if isinstance(e, dict)]
+        elements = data["elements"]
         timestamp = (data.get("osm3s") or {}).get("timestamp_osm_base")
         return result, elements, str(timestamp)[:200] if timestamp else None
 
@@ -237,11 +255,16 @@ class OverpassProvider(Provider):
     ) -> list[tuple[dict[str, Any], BaseGeometry]]:
         """Elements with a geometry inside the area, in a stable order."""
         shapely.prepare(region)
-        found = [
-            (element, shape)
-            for element in elements
-            if (shape := osm.element_shape(element)) is not None and region.intersects(shape)
-        ]
+        try:
+            found = [
+                (element, shape)
+                for element in elements
+                if (shape := osm.element_shape(element)) is not None and region.intersects(shape)
+            ]
+        except (ValueError, TypeError, KeyError) as exc:
+            raise GeoProductError(
+                ErrorCode.provider_error, f"Invalid Overpass geometry: {exc}"
+            ) from exc
         order = {"node": 0, "way": 1, "relation": 2}
         return sorted(found, key=lambda pair: (order.get(pair[0]["type"], 3), pair[0]["id"]))
 

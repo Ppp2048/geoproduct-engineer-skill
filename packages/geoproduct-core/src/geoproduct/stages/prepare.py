@@ -7,6 +7,7 @@ from pydantic import Field, JsonValue, StringConstraints, model_validator
 from geoproduct.engine.data import DataKind, RecordSet
 from geoproduct.engine.stage import Reject, StageContext, StageRef, StageResult, stage
 from geoproduct.errors import GeoProductError
+from geoproduct.geo.coordinates import validate_geometry
 from geoproduct.providers.base import (
     Capability,
     CountryCode,
@@ -55,6 +56,8 @@ class CombineParams(Contract):
     "records that describe the same entity under different ids.",
 )
 def combine_records(ctx: StageContext, data: RecordSet, params: CombineParams) -> StageResult:
+    for record in data.records:
+        validate_geometry(record.geometry)
     combined = data
     seen = {r.id for r in data.records}
     rejects: list[Reject] = []
@@ -68,6 +71,7 @@ def combine_records(ctx: StageContext, data: RecordSet, params: CombineParams) -
             )
         fresh = []
         for record in other.records:
+            validate_geometry(record.geometry)
             if record.id in seen:
                 rejects.append(
                     Reject(record_id=record.id, reason=f"id already present (from '{ref.stage}')")
@@ -152,6 +156,7 @@ def _normalize(
     }
     geometry = record.geometry
     if geometry is not None:
+        validate_geometry(geometry)
         rounded = _round(geometry.model_dump(mode="json"), decimals)
         geometry = type(geometry).model_validate(rounded)
     return record.model_copy(
@@ -274,6 +279,8 @@ class DedupeParams(Contract):
 )
 def deduplicate(ctx: StageContext, data: RecordSet, params: DedupeParams) -> StageResult:
     ctx.check()
+    for record in data.records:
+        validate_geometry(record.geometry)
     settings = params.settings()
     resolution = resolve(data.records, settings)
     notes = [

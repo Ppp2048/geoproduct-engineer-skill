@@ -108,6 +108,43 @@ class TestConflicts:
 
 
 class TestGeoJSON:
+    def test_shape_conversion_remains_crs_agnostic(self) -> None:
+        from geoproduct.geo.shapes import from_shape, to_shape
+
+        projected = {"type": "Point", "coordinates": [500000, 4649776]}
+        assert from_shape(to_shape(projected)).model_dump()["coordinates"] == [500000, 4649776]
+
+    @pytest.mark.parametrize("coordinate", [True, float("nan"), float("inf"), 181])
+    def test_raw_invalid_coordinates_are_rejected(self, coordinate: object) -> None:
+        feature = {
+            "type": "Feature",
+            "id": "bad",
+            "properties": {},
+            "geometry": {"type": "Point", "coordinates": [coordinate, 0]},
+        }
+        with pytest.raises(ValueError, match="Record bad has invalid geometry"):
+            Record.from_feature(feature)
+
+    def test_copied_nested_geometry_cannot_be_published(self) -> None:
+        record = Record(id="bad").model_copy(
+            update={
+                "geometry": {
+                    "type": "MultiLineString",
+                    "coordinates": [[[0, 0], [1, 0]], [[1, 0], [181, 0]]],
+                }
+            }
+        )
+        with pytest.raises(ValueError, match="Record bad has invalid geometry"):
+            record.to_feature()
+
+    def test_generic_model_dump_remains_available_for_audit(self) -> None:
+        record = Record.model_validate(
+            {"id": "bad", "geometry": {"type": "Point", "coordinates": [181, 0]}}
+        )
+        assert record.model_dump()["geometry"]["coordinates"][0] == 181
+        with pytest.raises(ValueError, match="invalid geometry"):
+            record.to_feature()
+
     def test_round_trip(self, record_data: dict[str, Any]) -> None:
         record = Record.model_validate(record_data)
         feature = record.to_feature()

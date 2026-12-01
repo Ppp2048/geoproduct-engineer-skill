@@ -25,11 +25,12 @@ from dataclasses import dataclass
 from datetime import datetime
 from importlib import metadata
 from pathlib import Path
+from typing import overload
 
 from pydantic import JsonValue
 
 from geoproduct.engine import data as stage_data
-from geoproduct.engine.data import RecordSet, StageData, item_count, kind_of
+from geoproduct.engine.data import RecordSet, StageData, StagePreview, item_count, kind_of
 from geoproduct.engine.fingerprint import digest_files, sha256_json
 from geoproduct.engine.spec import Plan, PlannedStage, compile_plan, validate_spec
 from geoproduct.engine.stage import StageRef, StageRegistry, StageResult
@@ -179,7 +180,15 @@ class Runner:
     def status(self, run_id: str) -> RunRecord:
         return self.store.load(run_id)
 
-    def output(self, run_id: str, stage_id: str, *, limit: int | None = None) -> StageData:
+    @overload
+    def output(self, run_id: str, stage_id: str, *, limit: None = None) -> StageData: ...
+
+    @overload
+    def output(self, run_id: str, stage_id: str, *, limit: int) -> StagePreview: ...
+
+    def output(
+        self, run_id: str, stage_id: str, *, limit: int | None = None
+    ) -> StageData | StagePreview:
         """A finished stage's output; with ``limit``, only its first items (see
         :func:`geoproduct.engine.data.head`)."""
         manifest = self.store.read_manifest(run_id, stage_id)

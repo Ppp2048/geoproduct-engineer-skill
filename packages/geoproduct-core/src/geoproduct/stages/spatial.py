@@ -10,6 +10,7 @@ from geoproduct.engine.data import BuildingSet, DataKind, RecordSet
 from geoproduct.engine.stage import StageContext, StageRef, StageResult, stage
 from geoproduct.errors import GeoProductError
 from geoproduct.geo.buildings import BuildingIndex, MatchSettings, match_record
+from geoproduct.geo.coordinates import validate_geometry
 from geoproduct.geo.metric import area_m2, distance_m, length_m, metres_to_degrees
 from geoproduct.geo.shapes import anchor, record_shape
 from geoproduct.schemas import (
@@ -26,6 +27,19 @@ from geoproduct.schemas import (
 )
 from geoproduct.schemas._base import Fraction, ShortText, Slug
 from geoproduct.stages._common import cite, reference_features
+
+
+def _validate_spatial_input(data: RecordSet | BuildingSet) -> None:
+    items = data.records if isinstance(data, RecordSet) else data.buildings
+    for item in items:
+        try:
+            validate_geometry(item.geometry)
+        except ValueError as exc:
+            identity = item.id if isinstance(item, Record) else f"{item.ref.provider}:{item.ref.id}"
+            raise GeoProductError(
+                ErrorCode.invalid_input, f"{identity} has invalid geometry: {exc}"
+            ) from exc
+
 
 # match.buildings ---------------------------------------------------------------------------
 
@@ -75,9 +89,11 @@ class MatchParams(Contract):
     "without confirming evidence.",
 )
 def match_buildings(ctx: StageContext, data: RecordSet, params: MatchParams) -> StageResult:
+    _validate_spatial_input(data)
     buildings = ctx.load(params.buildings)
     if not isinstance(buildings, BuildingSet):
         raise GeoProductError(ErrorCode.invalid_input, "'buildings' must be a buildings stage.")
+    _validate_spatial_input(buildings)
     index = BuildingIndex(buildings.buildings)
     by_ref = {(b.ref.provider, b.ref.id): b for b in buildings.buildings}
     settings = MatchSettings(
@@ -167,7 +183,11 @@ class NearbyParams(Contract):
     "distance and ids. The result is marked as an estimate computed from the data.",
 )
 def enrich_nearby(ctx: StageContext, data: RecordSet, params: NearbyParams) -> StageResult:
-    features = reference_features(ctx.load(params.reference), params.categories)
+    _validate_spatial_input(data)
+    reference = ctx.load(params.reference)
+    if isinstance(reference, (RecordSet, BuildingSet)):
+        _validate_spatial_input(reference)
+    features = reference_features(reference, params.categories)
     tree = STRtree([f.shape for f in features]) if features else None
     key = f"nearby_{params.name}"
     note = f"computed: features of '{params.reference.stage}' within {params.radius_m:g} m"
@@ -219,9 +239,13 @@ class WithinParams(Contract):
     summary="Record which reference polygons contain each record (a point-in-polygon join).",
 )
 def enrich_within(ctx: StageContext, data: RecordSet, params: WithinParams) -> StageResult:
+    _validate_spatial_input(data)
+    reference = ctx.load(params.reference)
+    if isinstance(reference, (RecordSet, BuildingSet)):
+        _validate_spatial_input(reference)
     features = [
         f
-        for f in reference_features(ctx.load(params.reference), params.categories)
+        for f in reference_features(reference, params.categories)
         if f.shape.geom_type in ("Polygon", "MultiPolygon")
     ]
     tree = STRtree([f.shape for f in features]) if features else None
@@ -268,6 +292,7 @@ class MeasureParams(Contract):
     "(perimeter_m) for polygons, computed from each record's geometry.",
 )
 def enrich_measure(ctx: StageContext, data: RecordSet, params: MeasureParams) -> StageResult:
+    _validate_spatial_input(data)
     note = "computed from the geometry in a local projection"
     records = []
     for done, record in enumerate(data.records):

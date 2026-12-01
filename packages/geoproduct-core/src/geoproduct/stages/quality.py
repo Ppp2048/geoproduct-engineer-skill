@@ -14,7 +14,11 @@ from shapely.validation import explain_validity
 from geoproduct.engine.data import DataKind, RecordSet
 from geoproduct.engine.stage import StageContext, StageRef, StageResult, stage
 from geoproduct.errors import GeoProductError
-from geoproduct.geo.metric import distance_m, haversine_m, metres_to_degrees
+from geoproduct.geo.metric import (
+    distance_m_unchecked,
+    haversine_m_unchecked,
+    metres_to_degrees_unchecked,
+)
 from geoproduct.geo.shapes import anchor, area_shape, record_shape, to_shape
 from geoproduct.resolve.text import name_key
 from geoproduct.schemas import (
@@ -439,12 +443,12 @@ def _check_duplicates(
     points = [Point(anchor(g)) for _, g in located]
     tree = STRtree(points)
     for i, (record, _) in enumerate(located):
-        reach = metres_to_degrees(distance, points[i].y)
+        reach = metres_to_degrees_unchecked(distance, points[i].y)
         for j in tree.query(points[i].buffer(reach)):
             other = located[int(j)][0]
             if int(j) <= i or name_key(other.name or "") != name_key(record.name or ""):
                 continue
-            if distance_m(points[i], points[int(j)]) <= distance:
+            if distance_m_unchecked(points[i], points[int(j)]) <= distance:
                 yield Finding(
                     check="duplicates",
                     severity=Severity.warning,
@@ -460,7 +464,7 @@ def _check_outliers(shapes: Shapes, limit_m: float) -> Iterator[Finding]:
     lon = statistics.median(a[0] for a in anchors.values())
     lat = statistics.median(a[1] for a in anchors.values())
     for rid, (x, y) in anchors.items():
-        d = haversine_m(lon, lat, x, y)
+        d = haversine_m_unchecked(lon, lat, x, y)
         if d > limit_m:
             yield Finding(
                 check="outliers",
@@ -534,9 +538,10 @@ def _check_rule(
             assert rule.max_distance_m is not None
             nearest = None
             if tree is not None:
-                reach = metres_to_degrees(rule.max_distance_m, anchor(geom)[1])
+                reach = metres_to_degrees_unchecked(rule.max_distance_m, anchor(geom)[1])
                 distances = [
-                    distance_m(geom, features[int(i)].shape) for i in tree.query(geom.buffer(reach))
+                    distance_m_unchecked(geom, features[int(i)].shape)
+                    for i in tree.query(geom.buffer(reach))
                 ]
                 nearest = min(distances) if distances else None
             if nearest is None or nearest > rule.max_distance_m:

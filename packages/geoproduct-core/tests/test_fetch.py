@@ -4,9 +4,13 @@ The address checks run without a network: refusing a private address happens bef
 connection is attempted. Everything else uses a mock transport.
 """
 
+import multiprocessing
+import time
+
 import httpx2
 import pytest
 
+import geoproduct.fetch as fetch_module
 from geoproduct.errors import GeoProductError
 from geoproduct.fetch import (
     Fetcher,
@@ -22,6 +26,64 @@ PAGE = (
     "<html><head><style>p {color: red}</style><script>var x = 1;</script></head>"
     "<body><h1>Example Clinic</h1><p>The clinic has 12&nbsp;beds.</p></body></html>"
 )
+
+
+def _blocked_fetch_worker(*args: object) -> None:
+    time.sleep(30)
+
+
+def _partial_result_fetch_worker(result_path: str, *args: object) -> None:
+    from pathlib import Path
+
+    Path(result_path + ".json").write_text('{"incomplete":', encoding="utf-8")
+    time.sleep(30)
+
+
+def test_partial_worker_result_cannot_block_parent(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(fetch_module, "_fetch_worker", _partial_result_fetch_worker)
+    started = time.monotonic()
+    with pytest.raises(GeoProductError) as caught:
+        Fetcher("test-suite/1.0", timeout_s=1).fetch("https://example.org/")
+    assert caught.value.code == ErrorCode.timeout
+    assert time.monotonic() - started < 5
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+def test_guarded_fetch_terminates_and_joins_blocked_worker(
+    monkeypatch: pytest.MonkeyPatch, cancel: bool
+) -> None:
+    monkeypatch.setattr(fetch_module, "_fetch_worker", _blocked_fetch_worker)
+    before = {p.pid for p in multiprocessing.active_children()}
+    started = time.monotonic()
+    client = Fetcher("test-suite/1.0", timeout_s=2 if cancel else 0.5)
+    with pytest.raises(GeoProductError) as caught:
+        client.fetch(
+            "https://example.org/",
+            cancelled=(lambda: time.monotonic() - started > 0.5) if cancel else None,
+        )
+    assert caught.value.code == (ErrorCode.cancelled if cancel else ErrorCode.timeout)
+    assert time.monotonic() - started < 5
+    # Failure returns before OS cleanup. Reaping must complete eventually on this host.
+    deadline = time.monotonic() + 5
+    while {
+        p.pid for p in multiprocessing.active_children()
+    } - before and time.monotonic() < deadline:
+        time.sleep(0.01)
+    assert {p.pid for p in multiprocessing.active_children()} <= before
+
+
+def test_robots_timeout_stops_fetch_before_requesting_document() -> None:
+    requested: list[str] = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        requested.append(str(request.url))
+        raise httpx2.ReadTimeout("robots timed out", request=request)
+
+    client = Fetcher("test-suite/1.0", transport=httpx2.MockTransport(handler))
+    with pytest.raises(GeoProductError) as caught:
+        client.fetch("https://example.org/document")
+    assert caught.value.code == ErrorCode.timeout
+    assert requested == ["https://example.org/robots.txt"]
 
 
 def fetcher(routes: dict[str, httpx2.Response]) -> Fetcher:

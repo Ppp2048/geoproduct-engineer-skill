@@ -6,20 +6,17 @@ Every path from outside (a tool argument, a pipeline parameter) goes through
 outside the permitted folders, including through ``..`` or links.
 """
 
-import contextlib
 import json
 import os
 import tempfile
-import threading
 import time
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
 from pathlib import Path, PurePath
 from typing import Any, BinaryIO, Final
-from uuid import uuid4
 
 from pydantic import BaseModel
 
+from geoproduct import publication
 from geoproduct.errors import GeoProductError
 from geoproduct.schemas.errors import ErrorCode
 
@@ -34,13 +31,6 @@ SHARING_WAIT_S: Final = 2.0
 
 PUBLISH_PREFIX: Final = ".geoproduct-publish-"
 """Prefix for publish journals and transaction-owned temporary files."""
-
-_PUBLISH_LOCK = threading.RLock()
-"""Serializes publish transactions in this process.
-
-The filesystem does not provide a portable lock for independent processes, so callers in
-another process are still outside this guarantee.
-"""
 
 
 def _shared[T](action: Callable[[], T]) -> T:
@@ -77,34 +67,6 @@ def _write_staged(path: Path, data: bytes) -> None:
         handle.write(data)
         handle.flush()
         os.fsync(handle.fileno())
-
-
-@dataclass
-class _PublishEntry:
-    target: Path
-    staged: Path
-    backup: Path
-    had_target: bool
-    state: str = "staged"
-
-    def as_json(self) -> dict[str, str | bool]:
-        return {
-            "target": str(self.target),
-            "staged": str(self.staged),
-            "backup": str(self.backup),
-            "had_target": self.had_target,
-            "state": self.state,
-        }
-
-    @classmethod
-    def from_json(cls, value: Mapping[str, object]) -> "_PublishEntry":
-        return cls(
-            target=Path(str(value["target"])),
-            staged=Path(str(value["staged"])),
-            backup=Path(str(value["backup"])),
-            had_target=bool(value["had_target"]),
-            state=str(value["state"]),
-        )
 
 
 def _not_allowed(path: str | os.PathLike[str], why: str) -> GeoProductError:
@@ -174,127 +136,32 @@ class Workspace:
             raise
 
     @staticmethod
-    def publish_files(journal_dir: Path, files: Mapping[Path, bytes]) -> None:
-        """Publish a related set of files with rollback for handled failures.
+    def publish_files(
+        journal_dir: Path, files: Mapping[Path, bytes], *, lock_timeout: float = 10.0
+    ) -> None:
+        """Publish under a per-user cross-process coordinator (10 s lock wait default).
 
-        Every replacement is prepared in its destination directory before a destination is
-        changed. Existing files are moved to transaction-owned backups before replacement.
-        A journal can allow a later publish attempt to restore an interrupted transaction.
-        Abrupt termination and cross-process writers have not been verified. This is not a
-        filesystem-wide atomic
-        operation: readers outside this process can observe an intermediate set, and a hard
-        crash after the commit journal is written preserves the new set.
+        All cooperating processes must share GEOPRODUCT_PUBLISH_STATE, or its default
+        ~/.geoproduct-publication-v2. Recovery uses that private registry as authority,
+        including external destinations absent from this request. Disjoint transactions
+        are also serialized. Readers may see missing files or mixed generations.
+        Local filesystems only; directory trees must not have hostile concurrent writers.
         """
-        if not files:
-            return
-        journal_dir = journal_dir.resolve()
-        targets = {Path(target).resolve(): data for target, data in files.items()}
-        if len(targets) != len(files):
-            raise ValueError("a publish transaction cannot contain the same target twice")
-        with _PUBLISH_LOCK:
-            Workspace.recover_publish_transactions(journal_dir)
-            for target in targets:
-                if target.exists() and not target.is_file():
-                    raise IsADirectoryError(f"publish target is not a file: {target}")
-            journal_dir.mkdir(parents=True, exist_ok=True)
-            token = uuid4().hex
-            journal = journal_dir / f"{PUBLISH_PREFIX}{token}.json"
-            created_parents: list[Path] = []
-            entries: list[_PublishEntry] = []
-            try:
-                for target, data in sorted(targets.items(), key=lambda item: str(item[0])):
-                    if not target.parent.exists():
-                        target.parent.mkdir(parents=True, exist_ok=True)
-                        created_parents.append(target.parent)
-                    fd, staged_name = tempfile.mkstemp(
-                        dir=target.parent,
-                        prefix=f".{target.name}.{token}.",
-                        suffix=".new",
-                    )
-                    os.close(fd)
-                    staged = Path(staged_name)
-                    entry = _PublishEntry(
-                        target=target,
-                        staged=staged,
-                        backup=target.parent / f".{target.name}.{token}.backup",
-                        had_target=target.exists(),
-                    )
-                    entries.append(entry)
-                    _write_staged(staged, data)
-                Workspace._write_publish_journal(journal, "prepared", entries)
-            except BaseException:
-                Workspace._remove_publish_artifacts(entries, journal)
-                Workspace._remove_empty_parents(created_parents)
-                raise
-
-            try:
-                Workspace._write_publish_journal(journal, "publishing", entries)
-                for entry in entries:
-                    if entry.had_target:
-                        entry.state = "backing_up"
-                        Workspace._write_publish_journal(journal, "publishing", entries)
-                        _transaction_replace(entry.target, entry.backup)
-                        entry.state = "backed_up"
-                        Workspace._write_publish_journal(journal, "publishing", entries)
-                    entry.state = "installing"
-                    Workspace._write_publish_journal(journal, "publishing", entries)
-                    _transaction_replace(entry.staged, entry.target)
-                    entry.state = "installed"
-                    Workspace._write_publish_journal(journal, "publishing", entries)
-                Workspace._write_publish_journal(journal, "committed", entries)
-            except BaseException:
-                # Keep the journal if rollback itself fails. A later call can safely retry it.
-                with contextlib.suppress(BaseException):
-                    Workspace._recover_publish_journal(journal)
-                Workspace._remove_empty_parents(created_parents)
-                raise
-            else:
-                Workspace._remove_publish_artifacts(entries, journal)
+        publication.publish(journal_dir, files, _transaction_replace, _write_staged, lock_timeout)
 
     @staticmethod
-    def recover_publish_transactions(journal_dir: Path) -> None:
-        """Finish cleanup or restore any incomplete transaction journals in ``journal_dir``."""
-        journal_dir = journal_dir.resolve()
-        if not journal_dir.is_dir():
-            return
-        with _PUBLISH_LOCK:
-            for journal in sorted(journal_dir.glob(f"{PUBLISH_PREFIX}*.json")):
-                Workspace._recover_publish_journal(journal)
+    def recover_publish_transactions(
+        journal_dir: Path,
+        *,
+        allowed_targets: Mapping[Path, bytes] | None = None,
+        lock_timeout: float = 10.0,
+    ) -> None:
+        """Recover all registered transactions under the publication coordinator lock.
 
-    @staticmethod
-    def _write_publish_journal(journal: Path, state: str, entries: Sequence[_PublishEntry]) -> None:
-        value = {"version": 1, "state": state, "entries": [entry.as_json() for entry in entries]}
-        Workspace.write_bytes_atomic(journal, json.dumps(value, sort_keys=True).encode("utf-8"))
-
-    @staticmethod
-    def _recover_publish_journal(journal: Path) -> None:
-        value = json.loads(Workspace.read_text(journal))
-        if value.get("version") != 1 or not isinstance(value.get("entries"), list):
-            raise ValueError(f"unrecognised publish journal: {journal}")
-        entries = [_PublishEntry.from_json(entry) for entry in value["entries"]]
-        if value.get("state") != "committed":
-            for entry in reversed(entries):
-                if entry.had_target and entry.backup.exists():
-                    if entry.target.exists():
-                        _transaction_replace(entry.target, entry.staged)
-                    _transaction_replace(entry.backup, entry.target)
-                elif not entry.had_target and not entry.staged.exists() and entry.target.exists():
-                    # The staged replacement was moved into a previously absent target.
-                    _transaction_replace(entry.target, entry.staged)
-        Workspace._remove_publish_artifacts(entries, journal)
-
-    @staticmethod
-    def _remove_publish_artifacts(entries: Sequence[_PublishEntry], journal: Path) -> None:
-        for entry in entries:
-            entry.staged.unlink(missing_ok=True)
-            entry.backup.unlink(missing_ok=True)
-        journal.unlink(missing_ok=True)
-
-    @staticmethod
-    def _remove_empty_parents(parents: Sequence[Path]) -> None:
-        for parent in reversed(parents):
-            with contextlib.suppress(OSError):
-                parent.rmdir()
+        allowed_targets is retained for API compatibility; it grants no authority.
+        Legacy/unregistered journals are rejected and preserved for manual diagnosis.
+        """
+        publication.recover(journal_dir, _transaction_replace, lock_timeout)
 
     def write_json(self, target: Path, value: BaseModel | Any) -> None:
         if isinstance(value, BaseModel):

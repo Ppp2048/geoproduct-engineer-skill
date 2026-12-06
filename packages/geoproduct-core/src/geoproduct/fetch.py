@@ -17,13 +17,20 @@ Safety rules:
 
 import hashlib
 import ipaddress
+import json
+import math
+import multiprocessing
+import os
 import re
 import socket
+import tempfile
+import threading
 import time
-from collections.abc import Iterable
-from dataclasses import dataclass
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from html.parser import HTMLParser
+from multiprocessing.connection import wait
 from typing import Any, Final
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
@@ -32,12 +39,14 @@ import httpcore2
 import httpx2
 
 from geoproduct.errors import GeoProductError
-from geoproduct.schemas.errors import ErrorCode
+from geoproduct.schemas.errors import ErrorCode, GeoError
 
 MAX_FETCH_BYTES: Final = 20 * 1024 * 1024
 MAX_REDIRECTS: Final = 5
 TIMEOUT_S: Final = 30.0
 MAX_ROBOTS_BYTES: Final = 512 * 1024
+_FETCH_SLOTS = threading.BoundedSemaphore(4)
+POLL_S: Final = 0.025
 
 CONTENT_TYPES: Final = {
     "text/html": "html",
@@ -168,6 +177,7 @@ class _GuardedTransport(httpx2.HTTPTransport):
             ssl_context=httpx2.create_ssl_context(trust_env=False),
             max_connections=4,
             network_backend=_PublicOnlyBackend(),
+            retries=0,
         )
 
 
@@ -236,6 +246,118 @@ def _kind(content_type: str, url: str) -> str | None:
     return None
 
 
+def _fetch_worker(
+    result_path: str,
+    user_agent: str,
+    max_bytes: int,
+    timeout_s: float,
+    url: str,
+    respect_robots: bool,
+) -> None:
+    payload: dict[str, Any]
+    try:
+        result = Fetcher(user_agent, max_bytes=max_bytes, timeout_s=timeout_s)._fetch_in_process(
+            url, respect_robots=respect_robots
+        )
+        with open(result_path, "wb") as handle:
+            handle.write(result.body)
+        payload = {
+            "url": result.url,
+            "content_type": result.content_type,
+            "kind": result.kind,
+            "sha256": result.sha256,
+            "retrieved_at": result.retrieved_at.isoformat(),
+            "text": result.text,
+        }
+    except GeoProductError as exc:
+        payload = {"error": exc.error.model_dump(mode="json")}
+    except Exception:
+        payload = {
+            "error": GeoProductError(
+                ErrorCode.internal, "The fetch worker failed."
+            ).error.model_dump(mode="json")
+        }
+    with open(result_path + ".json", "w", encoding="utf-8") as handle:
+        json.dump(payload, handle)
+
+
+def _watch_parent(deadline: float) -> None:
+    """Exit on parent death or deadline, even while the fetch thread is blocked in DNS.
+
+    The sentinel is an OS process handle on Windows and a pipe on POSIX. This requires
+    the child interpreter to have started and its watchdog thread to be scheduled.
+    Abrupt exit deliberately does not claim to remove the parent's temporary directory.
+    """
+    parent = multiprocessing.parent_process()
+    if parent is not None:
+        wait([parent.sentinel], timeout=max(0.0, deadline - time.monotonic()))
+        os._exit(70)
+
+
+def _run_fetch_worker(
+    worker: Callable[..., None], deadline: float, args: tuple[object, ...]
+) -> None:
+    threading.Thread(target=_watch_parent, args=(deadline,), daemon=True).start()
+    worker(*args)
+
+
+@dataclass
+class _FetchOperation:
+    stop: threading.Event = field(default_factory=threading.Event)
+    done: threading.Event = field(default_factory=threading.Event)
+    result: Fetched | None = None
+    error: BaseException | None = None
+
+
+def _read_result(result_path: str, max_bytes: int) -> Fetched:
+    """Accept only a complete, bounded, typed payload with a matching body digest."""
+    with open(result_path + ".json", "rb") as handle:
+        # JSON escaping can use six bytes per character; leave room for metadata.
+        limit = max_bytes * 6 + 65536
+        raw = handle.read(limit + 1)
+    if len(raw) > limit:
+        raise ValueError("oversized fetch metadata")
+    value = json.loads(raw)
+    if not isinstance(value, dict):
+        raise ValueError("invalid fetch metadata")
+    if set(value) == {"error"}:
+        error = GeoError.model_validate(value["error"])
+        raise GeoProductError(
+            error.code,
+            error.message,
+            stage=error.stage,
+            retryable=error.retryable,
+            details=error.details,
+            hint=error.hint,
+        )
+    strings = {"url", "content_type", "kind", "sha256", "retrieved_at"}
+    if set(value) != strings | {"text"} or not all(isinstance(value[key], str) for key in strings):
+        raise ValueError("invalid fetch metadata fields")
+    if not (value["text"] is None or isinstance(value["text"], str)):
+        raise ValueError("invalid fetch text")
+    check_url(value["url"])
+    if _kind(value["content_type"], value["url"]) != value["kind"]:
+        raise ValueError("invalid fetch content type")
+    if (value["text"] is None) != (value["kind"] == "pdf"):
+        raise ValueError("invalid fetch text kind")
+    retrieved_at = datetime.fromisoformat(value["retrieved_at"])
+    if retrieved_at.tzinfo is None:
+        raise ValueError("invalid fetch timestamp")
+    with open(result_path, "rb") as handle:
+        body = handle.read(max_bytes + 1)
+    if len(body) > max_bytes or hashlib.sha256(body).hexdigest() != value["sha256"]:
+        raise ValueError("invalid fetch body size or digest")
+    return Fetched(
+        url=value["url"],
+        content_type=value["content_type"],
+        kind=value["kind"],
+        body=body,
+        sha256=value["sha256"],
+        retrieved_at=retrieved_at,
+        text=value["text"],
+    )
+
+
 class Fetcher:
     def __init__(
         self,
@@ -245,12 +367,167 @@ class Fetcher:
         timeout_s: float = TIMEOUT_S,
         transport: httpx2.BaseTransport | None = None,
     ) -> None:
+        if not math.isfinite(timeout_s) or timeout_s <= 0:
+            raise ValueError("timeout_s must be finite and positive")
+        if max_bytes <= 0 or max_bytes > MAX_FETCH_BYTES:
+            raise ValueError(f"max_bytes must be between 1 and {MAX_FETCH_BYTES}")
+        if transport is not None and not isinstance(transport, httpx2.MockTransport):
+            raise ValueError("Only trusted, offline MockTransport hooks may be injected")
         self.user_agent = user_agent
         self.max_bytes = max_bytes
         self.timeout_s = timeout_s
         self._transport = transport
 
-    def fetch(self, url: str, *, respect_robots: bool = True) -> Fetched:
+    def fetch(
+        self,
+        url: str,
+        *,
+        respect_robots: bool = True,
+        cancelled: Callable[[], bool] | None = None,
+    ) -> Fetched:
+        """Fetch within one caller wait budget, including admission and cleanup.
+
+        The deadline begins at entry. Under normal interpreter/OS scheduling, waiting
+        ends at the deadline or within POLL_S of cancellation. The callback must be
+        nonblocking. This is not a hard real-time guarantee against OS suspension,
+        interpreter starvation or thread creation stalls.
+
+        Startup, network IO, result reading and reaping run in a daemon supervisor.
+        On timeout/cancellation the caller returns without awaiting OS cleanup; that
+        supervisor retains its admission slot until the child is reaped and temporary
+        files removed. At most four operations (including delayed cleanup) are admitted
+        per process. A permanently stuck OS call sacrifices a slot, never spawns an
+        unbounded replacement. Success is exposed only after cleanup and a final check.
+
+        Injected transports are restricted to trusted offline MockTransport hooks.
+        They have the same caller wait budget but no SSRF protection or forced thread
+        termination; handlers must not perform network IO or persistence. A stuck hook
+        retains a slot until it returns. Production networking uses the guarded child.
+        """
+        deadline = time.monotonic() + self.timeout_s
+        check_url(url)
+        operation = _FetchOperation()
+
+        def check() -> float:
+            if cancelled is not None and cancelled():
+                raise GeoProductError(ErrorCode.cancelled, "The fetch was cancelled.")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise GeoProductError(ErrorCode.timeout, "The fetch deadline expired.")
+            return remaining
+
+        slots = _FETCH_SLOTS
+        while not slots.acquire(timeout=min(check(), POLL_S)):
+            pass
+        try:
+            check()
+            supervisor = threading.Thread(
+                target=self._supervise,
+                args=(operation, deadline, url, respect_robots, slots),
+                name="geoproduct-fetch-supervisor",
+                daemon=True,
+            )
+            supervisor.start()
+        except BaseException:
+            slots.release()
+            raise
+        try:
+            while not operation.done.wait(timeout=min(check(), POLL_S)):
+                pass
+            check()
+            if operation.error is not None:
+                raise operation.error
+            assert operation.result is not None
+            return operation.result
+        finally:
+            operation.stop.set()
+
+    def _supervise(
+        self,
+        operation: _FetchOperation,
+        deadline: float,
+        url: str,
+        respect_robots: bool,
+        slots: threading.BoundedSemaphore,
+    ) -> None:
+        process = None
+        result_dir = None
+
+        def stopped() -> bool:
+            return operation.stop.is_set() or time.monotonic() >= deadline
+
+        try:
+            if stopped():
+                return
+            if self._transport is not None:
+                operation.result = self._fetch_in_process(url, respect_robots=respect_robots)
+                return
+            ctx = multiprocessing.get_context("spawn")
+            result_dir = tempfile.TemporaryDirectory(prefix="geoproduct-fetch-")
+            result_path = os.path.join(result_dir.name, "result")
+            process = ctx.Process(
+                target=_run_fetch_worker,
+                args=(
+                    _fetch_worker,
+                    deadline,
+                    (
+                        result_path,
+                        self.user_agent,
+                        self.max_bytes,
+                        self.timeout_s,
+                        url,
+                        respect_robots,
+                    ),
+                ),
+                daemon=True,
+            )
+            if stopped():
+                return
+            process.start()
+            while not stopped():
+                process.join(timeout=POLL_S)
+                if not process.is_alive():
+                    if stopped():
+                        return
+                    if process.exitcode != 0:
+                        raise ValueError("fetch worker exited unexpectedly")
+                    operation.result = _read_result(result_path, self.max_bytes)
+                    return
+        except GeoProductError as exc:
+            operation.error = exc
+        except BaseException as exc:
+            operation.error = GeoProductError(
+                ErrorCode.provider_unavailable,
+                f"The fetch worker failed ({type(exc).__name__}).",
+            )
+        finally:
+            # OS cleanup is best effort and asynchronous after failure. Never release
+            # admission while a child or owned directory is still outstanding.
+            while True:
+                try:
+                    if process is not None:
+                        if process.pid is not None:
+                            if process.is_alive():
+                                process.terminate()
+                            process.join(timeout=0.2)
+                            if process.is_alive():
+                                process.kill()
+                                process.join()
+                        process.close()
+                        process = None
+                    if result_dir is not None:
+                        result_dir.cleanup()
+                        result_dir = None
+                    break
+                except (OSError, ValueError):
+                    # multiprocessing.active_children() in another thread can race
+                    # with poll/join on POSIX. close() may briefly still see a live
+                    # child; retry without losing ownership or releasing admission.
+                    time.sleep(POLL_S)
+            slots.release()
+            operation.done.set()
+
+    def _fetch_in_process(self, url: str, *, respect_robots: bool) -> Fetched:
         check_url(url)
         with httpx2.Client(
             headers={"User-Agent": self.user_agent},
@@ -333,7 +610,7 @@ class Fetcher:
         try:
             page = self._get(client, robots_url, MAX_ROBOTS_BYTES)
         except GeoProductError as exc:
-            if exc.code == ErrorCode.policy_refused:
+            if exc.code in (ErrorCode.policy_refused, ErrorCode.timeout, ErrorCode.cancelled):
                 raise
             return
         if page.status in (401, 403):

@@ -10,6 +10,7 @@ import os
 import re
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 from typing import Any
 
 from pydantic import JsonValue
@@ -17,8 +18,25 @@ from pydantic import JsonValue
 from geoproduct.engine import Runner, load_spec_file
 from geoproduct.engine.spec import with_params
 from geoproduct.errors import GeoProductError
+from geoproduct.project import (
+    ProjectSpec,
+    answer,
+    create_project,
+    load_spec,
+    open_project,
+    questions,
+)
+from geoproduct.project_paths import project_path
 from geoproduct.providers.registry import builtin_providers
 from geoproduct.schemas import ErrorCode, RunRecord, RunStatus
+from geoproduct.source_registry import (
+    SourceRegistry,
+    UsageRequest,
+    associate_source,
+    check_usage,
+    parse_source,
+)
+from geoproduct.source_snapshots import read_snapshot, snapshot_source
 from geoproduct.workspace import DEFAULT_WORKSPACE, ENV_ALLOWED_DIRS, ENV_WORKSPACE, Workspace
 
 EXIT_OK, EXIT_FAILED, EXIT_USAGE, EXIT_CANCELLED, EXIT_INTERRUPTED = 0, 1, 2, 3, 130
@@ -68,6 +86,42 @@ def build_parser() -> argparse.ArgumentParser:
     for name, text in (("status", "show a run"), ("cancel", "ask a run to stop")):
         commands.add_parser(name, help=text).add_argument("run_id")
     commands.add_parser("runs", help="list runs in the workspace")
+    project = commands.add_parser("project", help="prepare and create a project")
+    project_commands = project.add_subparsers(dest="project_command", required=True)
+    draft = project_commands.add_parser("draft", help="print a new project draft as JSON")
+    draft.add_argument("--name", required=True)
+    draft.add_argument("--description", required=True)
+    pending = project_commands.add_parser("questions", help="list unresolved requirements")
+    pending.add_argument("spec")
+    respond = project_commands.add_parser("answer", help="print an updated draft as JSON")
+    respond.add_argument("spec")
+    respond.add_argument("field")
+    respond.add_argument("value", help="JSON answer, for example true or a quoted string")
+    create = project_commands.add_parser("create", help="create a project in the workspace")
+    create.add_argument("spec")
+    show = project_commands.add_parser("show", help="load and validate a project")
+    show.add_argument("project_id")
+    source = commands.add_parser("source", help="manage local source and licence metadata")
+    source_commands = source.add_subparsers(dest="source_command", required=True)
+    register = source_commands.add_parser("register", help="register a source JSON record")
+    register.add_argument("record")
+    inspect = source_commands.add_parser("show", help="show a registered source")
+    inspect.add_argument("source_id")
+    source_commands.add_parser("list", help="list registered sources")
+    validate = source_commands.add_parser("validate", help="check a source and optional usage")
+    validate.add_argument("source_id")
+    validate.add_argument("--usage", help="JSON usage request")
+    attach = source_commands.add_parser("associate", help="snapshot a source in a project")
+    attach.add_argument("project_id")
+    attach.add_argument("source_id")
+    for name in ("snapshots", "refresh"):
+        command = source_commands.add_parser(name, help=f"{name} project source snapshots")
+        command.add_argument("project_id")
+        command.add_argument("source_id")
+    inspect_snapshot = source_commands.add_parser("snapshot", help="inspect a project snapshot")
+    inspect_snapshot.add_argument("project_id")
+    inspect_snapshot.add_argument("source_id")
+    inspect_snapshot.add_argument("digest")
     return parser
 
 
@@ -115,6 +169,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     except GeoProductError as exc:
         _print_error(exc, args.json)
         return EXIT_FAILED
+    except (ValueError, OSError) as exc:
+        _print_error(GeoProductError(ErrorCode.invalid_input, str(exc)), args.json)
+        return EXIT_FAILED
     except KeyboardInterrupt:
         print("\nInterrupted. The run was recorded as cancelled; resume it to continue.")
         return EXIT_INTERRUPTED
@@ -122,6 +179,68 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _dispatch(args: argparse.Namespace) -> int:
     workspace = make_workspace(args)
+    if args.command == "source":
+        registry = SourceRegistry(workspace.path("source-registry"))
+        if args.source_command == "register":
+            source = parse_source(json.loads(Path(args.record).read_text(encoding="utf-8")))
+            registry.register(source)
+            return _emit(source.model_dump(mode="json"))
+        if args.source_command == "list":
+            return _emit([source.model_dump(mode="json") for source in registry.list()])
+        if args.source_command in ("snapshots", "snapshot"):
+            folder = workspace.path("projects", args.project_id)
+            if args.source_command == "snapshot":
+                return _emit(
+                    read_snapshot(folder, args.source_id, args.digest).model_dump(mode="json")
+                )
+            registry._path(args.source_id)
+            root = project_path(folder, "metadata", "source-snapshots", args.source_id)
+            return _emit(
+                [
+                    read_snapshot(folder, args.source_id, p.stem).model_dump(mode="json")
+                    for p in sorted(root.glob("*.json"))
+                ]
+            )
+        if args.source_command == "refresh":
+            folder = workspace.path("projects", args.project_id)
+            return _emit(snapshot_source(folder, registry, args.source_id).model_dump(mode="json"))
+        source = registry.get(args.source_id)
+        if args.source_command == "show":
+            return _emit(source.model_dump(mode="json"))
+        if args.source_command == "validate":
+            request = (
+                UsageRequest.model_validate(json.loads(args.usage))
+                if args.usage
+                else UsageRequest()
+            )
+            decision = check_usage(source, request)
+            _emit(decision.model_dump(mode="json"))
+            return EXIT_OK if decision.allowed else EXIT_FAILED
+        folder = workspace.path("projects", args.project_id)
+        snapshot = snapshot_source(folder, registry, source.source_id)
+        path = associate_source(folder, source)
+        return _emit(
+            {
+                "source_id": source.source_id,
+                "path": str(path),
+                "snapshot": snapshot.model_dump(mode="json"),
+            }
+        )
+    if args.command == "project":
+        if args.project_command == "draft":
+            return _emit(ProjectSpec(name=args.name, description=args.description).model_dump())
+        if args.project_command == "show":
+            folder = workspace.path("projects", args.project_id)
+            return _emit(open_project(folder).model_dump(mode="json"))
+        project_spec = load_spec(Path(args.spec))
+        if args.project_command == "questions":
+            return _emit([q.model_dump() for q in questions(project_spec)])
+        if args.project_command == "answer":
+            return _emit(
+                answer(project_spec, args.field, json.loads(args.value)).model_dump(mode="json")
+            )
+        folder = create_project(workspace.path("projects"), project_spec)
+        return _emit({"project_id": project_spec.project_id, "path": str(folder)})
     runner = Runner(workspace, providers=builtin_providers(workspace))
     match args.command:
         case "stages":

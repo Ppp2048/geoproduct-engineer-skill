@@ -115,23 +115,29 @@ class FetchResult(Contract):
 
 
 def fetch_source_data(state: ServerState, job: Job, *, source_id: str) -> Done:
+    stop_if_cancelled(job)
     source = state.sources.get(source_id)
     target = source.url_or_ref
     if target.startswith(("http://", "https://")):
         agent = state.http.header() or DEFAULT_AGENT
-        fetched = Fetcher(agent, transport=state.fetch_transport).fetch(target)
+        fetched = Fetcher(agent, transport=state.fetch_transport).fetch(
+            target, cancelled=job.cancel.is_set
+        )
     else:
         fetched = _read_file(state, target)
     stop_if_cancelled(job)
     folder = state.sources.folder(source_id)
     content = folder / f"content{EXTENSIONS[fetched.kind]}"
+    stop_if_cancelled(job)
     Workspace.write_bytes_atomic(content, fetched.body)
     stored = [content]
     text_path = folder / "text.txt"
     if fetched.text is not None:
+        stop_if_cancelled(job)
         Workspace.write_bytes_atomic(text_path, fetched.text.encode("utf-8"))
         stored.append(text_path)
     else:
+        stop_if_cancelled(job)
         text_path.unlink(missing_ok=True)
     meta = {
         "url": fetched.url,
@@ -141,10 +147,12 @@ def fetch_source_data(state: ServerState, job: Job, *, source_id: str) -> Done:
         "sha256": fetched.sha256,
         "retrieved_at": fetched.retrieved_at.isoformat(),
     }
+    stop_if_cancelled(job)
     state.workspace.write_json(folder / "fetch.json", meta)
     updated = source.model_copy(
         update={"content_sha256": fetched.sha256, "retrieved_at": fetched.retrieved_at}
     )
+    stop_if_cancelled(job)
     state.sources.save(updated)
     root = state.workspace.root
     result = FetchResult(

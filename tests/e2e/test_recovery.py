@@ -156,6 +156,7 @@ def cli_env(workspace: Path, **extra: str) -> dict[str, str]:
     dead_proxy = "http://127.0.0.1:9"
     env.update(
         GEOPRODUCT_WORKSPACE=str(workspace),
+        GEOPRODUCT_PUBLISH_STATE=str(workspace.parent / "publication-state"),
         HTTP_PROXY=dead_proxy,
         HTTPS_PROXY=dead_proxy,
         ALL_PROXY=dead_proxy,

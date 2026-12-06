@@ -136,6 +136,105 @@ class TestAtomicWrites:
 
 
 class TestPublishTransactions:
+    def test_recovery_rejects_well_formed_journal_outside_scope(self, tmp_path: Path) -> None:
+        import json
+
+        journals = tmp_path / "journals"
+        journals.mkdir()
+        target = tmp_path / "unrelated.txt"
+        target.write_bytes(b"original")
+        token = "c" * 32
+        staged = tmp_path / f".unrelated.txt.{token}.stage.new"
+        backup = tmp_path / f".unrelated.txt.{token}.backup"
+        backup.write_bytes(b"other")
+        journal = journals / f".geoproduct-publish-{token}.json"
+        journal.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "state": "publishing",
+                    "entries": [
+                        {
+                            "target": str(target),
+                            "staged": str(staged),
+                            "backup": str(backup),
+                            "had_target": True,
+                            "state": "installed",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="invalid publish journal paths"):
+            Workspace.recover_publish_transactions(journals)
+        assert target.read_bytes() == b"original"
+        assert backup.read_bytes() == b"other"
+        assert journal.exists()
+
+    def test_recovery_rejects_dotdot_paths(self, tmp_path: Path) -> None:
+        import json
+
+        token = "b" * 32
+        target = tmp_path / "sub" / ".." / "item.json"
+        staged = target.parent / f".item.json.{token}.stage.new"
+        backup = target.parent / f".item.json.{token}.backup"
+        journal = tmp_path / f".geoproduct-publish-{token}.json"
+        journal.write_text(
+            json.dumps(
+                {
+                    "version": 1,
+                    "state": "publishing",
+                    "entries": [
+                        {
+                            "target": str(target),
+                            "staged": str(staged),
+                            "backup": str(backup),
+                            "had_target": False,
+                            "state": "installed",
+                        }
+                    ],
+                }
+            ),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="invalid publish journal paths"):
+            Workspace.recover_publish_transactions(tmp_path)
+        assert journal.exists()
+
+    def test_malformed_later_journal_entry_cannot_modify_earlier_entry(
+        self, tmp_path: Path
+    ) -> None:
+        import json
+
+        token = "a" * 32
+        target = tmp_path / "existing.json"
+        staged = tmp_path / f".existing.json.{token}.stage.new"
+        backup = tmp_path / f".existing.json.{token}.backup"
+        unrelated = tmp_path / "unrelated.txt"
+        target.write_bytes(b"current")
+        backup.write_bytes(b"previous")
+        unrelated.write_bytes(b"keep")
+        entry = {
+            "target": str(target),
+            "staged": str(staged),
+            "backup": str(backup),
+            "had_target": True,
+            "state": "installed",
+        }
+        bad = {**entry, "target": str(unrelated), "staged": str(unrelated)}
+        journal = tmp_path / f".geoproduct-publish-{token}.json"
+        journal.write_text(
+            json.dumps({"version": 1, "state": "publishing", "entries": [entry, bad]}),
+            encoding="utf-8",
+        )
+        with pytest.raises(ValueError, match="invalid publish journal"):
+            Workspace.recover_publish_transactions(tmp_path)
+        assert target.read_bytes() == b"current"
+        assert backup.read_bytes() == b"previous"
+        assert unrelated.read_bytes() == b"keep"
+        assert journal.exists()
+
     @pytest.mark.parametrize("fail_at", [1, 2])
     def test_staging_failure_changes_no_target(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, fail_at: int

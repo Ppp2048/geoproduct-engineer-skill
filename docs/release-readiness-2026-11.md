@@ -1,5 +1,374 @@
 # GeoProduct Engineer — release readiness audit (Phase F, 2026-11-27)
 
+### RR-04 integrated publication and recovery, 2026-12-05
+
+This section supersedes the historical RR-04 publication descriptions below. RR-03's
+accepted implementation and asynchronous cleanup contract are unchanged.
+
+**Production protocol.** `Workspace.publish_files` and
+`Workspace.recover_publish_transactions` now delegate to `geoproduct.publication`.
+Both acquire the same persistent, OS-backed coordinator lock before reading recovery
+metadata or modifying publication files. The authority is a per-user private registry,
+`~/.geoproduct-publication-v2`, or the explicitly configured `GEOPRODUCT_PUBLISH_STATE`.
+All cooperating processes **must use the same registry and OS locking domain**. Different
+workspace journal directories and external destinations do not create separate authorities.
+
+The single coordinator deliberately serializes **all** publications, including disjoint
+target sets. There is one lock acquisition order and no nested transaction locks, so
+oppositely ordered overlapping target sets cannot deadlock. This trades disjoint-write
+throughput for a smaller, auditable recovery protocol. The underlying lock helper also
+deduplicates and sorts resolved identities if used with multiple paths. Its persistent
+lock file lives in the registry, not alongside exported user files. It is never deleted
+by cleanup. Windows uses a nonblocking `msvcrt` byte-range lock; Linux uses nonblocking
+`fcntl.flock`. A zero-length lock file is initialized only after acquiring the lock;
+links, nonregular files, multiple hard links and detected inode replacement are rejected.
+OS process termination releases the lock. The prototype's platform typing errors were
+fixed using platform-narrowed imports; no MyPy exclusions or weaker checking were added.
+
+Both public methods add an optional `lock_timeout` keyword, default **10 seconds**.
+Contention raises `TimeoutError` without modifying targets. This bounds retry waiting,
+not arbitrary kernel/filesystem stalls. `allowed_targets` remains accepted for API
+compatibility but does not authorize recovery paths. The old process-local `RLock` and
+version-1 recovery implementation were removed. Relative paths are made absolute;
+traversal components and symlink/junction paths are rejected rather than silently
+following them. Hard-linked publication files are rejected to avoid alias ambiguity.
+
+**Ownership and confinement.** The private registry, not a workspace-supplied journal,
+is authoritative. Each record contains a random 128-bit transaction ID, exact target,
+staging, backup and receipt paths, original inode/device/size/SHA-256 identities,
+replacement inode identities and expected hashes, and identities of ancestor directories.
+The record exists before any staging file is allocated. Artifacts have exact names derived
+from the registered transaction ID and entry index; initial allocation is exclusive.
+Staging's empty-file allocation gap is recognized only for an empty, regular, single-link
+file at the exact reserved name in a `preparing` transaction. Once allocated, its recorded
+inode is required. An allocation collision records a blocking problem and preserves the
+file and transaction for diagnosis rather than adopting or deleting it.
+
+Workspace `.geoproduct-publish-<id>.json` files are small receipts, containing no authority
+to write arbitrary paths. They must match an existing private registry record exactly.
+Unregistered/legacy version-1 receipts, malformed records, traversal, unexpected paths,
+symlink/junction escapes, hard links, replaced directories, modified targets and mismatched
+backup/staging identities are rejected. Recovery validates **all** loaded transactions
+before modifying any of them. Ambiguous or corrupted evidence is retained, not silently
+discarded. A malformed registry transaction blocks further publications until diagnosed.
+There is deliberately no automatic legacy-journal migration: v1 lacks trusted ownership.
+
+**Transaction states and termination.**
+
+| State / boundary | Behavior after process termination |
+|---|---|
+| Initial registry record (`preparing`), before receipt or staging | Targets unchanged; recovery removes any registered receipt/staging artifacts. |
+| Partial receipt write | Receipt scratch path is recorded by derivation; a valid partial prefix is cleaned, arbitrary contents rejected. |
+| Staging allocation / partial or complete staging | Registered stage inode may contain incomplete bytes; recovery removes it and preserves original targets. |
+| `publishing`, during backup or replacement | Original file identities and backups determine rollback; newly installed targets without originals are removed. |
+| `rolling_back`, during recovery | Restored originals retain their recorded identities; already-restored entries are safe to revisit. |
+| `rolled_back` | Originals must match; only remaining transaction artifacts and metadata are cleaned. |
+| `committed`, before/during cleanup | New targets must match their recorded identities and hashes; backups and staging artifacts are cleaned, new contents retained. |
+| Receipt removal / registry removal | Cleanup is restartable; the authoritative record is removed last. |
+
+Every later publication recovers **all incomplete transactions in the shared registry**,
+not just transactions whose target set overlaps the new request. Explicit recovery does
+the same. Thus a transaction involving external destinations is recovered even if the
+next request uses a different journal directory and entirely different targets. A cleanup
+failure after the commit record can report an error while retaining committed new bytes;
+the next recovery finishes cleanup. Handled failures before commit attempt rollback and
+retain the record if rollback fails. Newly created empty parent directories are removed
+on handled failure when possible; empty directories created before a crash can remain.
+
+**Durability and visibility.** Registry state changes use a flushed/fsynced scratch file,
+atomic replacement, and containing-directory fsync on POSIX. Staged files and receipts
+are fsynced. Target/backup rename and artifact/receipt unlink operations sync the containing
+directory on POSIX. Windows flushes files but this implementation does not provide directory
+fsync. A crash while initially writing registry scratch metadata can leave a `.pending`
+file in the private registry, with no external staging or target changes; it is preserved
+as diagnostic evidence and never interpreted as a committed record. Hardware power loss,
+storage-controller caches, newly created ancestor-directory durability and filesystem
+corruption are not verified guarantees. Tests kill processes, not machines.
+
+Cooperating writers cannot interleave transactions. Readers that do not take the
+coordinator lock can observe missing files between backup and installation, or a mixture
+of generations across files. Publication is **not atomic multi-file visibility**. Recovery
+restores the old set for an uncommitted transaction and keeps the new set for a committed
+transaction under the stated ownership and filesystem assumptions.
+
+**Trust and filesystem limits.** Registry and destination directory trees must be controlled
+by the application user. POSIX registry ownership and mode 0700 are checked; Windows
+requires a user-private directory with appropriate inherited ACLs (the user's profile is
+the default). Custom registry locations must be provisioned with equivalent protection.
+This is a cooperative publication protocol, not a sandbox against code with the same
+user's permissions or an attacker concurrently renaming directories after validation.
+Detected offline path replacements and links fail closed. Do not relocate/delete the
+registry or lock files while writers or incomplete transactions exist. Losing the registry
+requires manual diagnosis; receipts cannot reconstruct authority. Different registries,
+users, Windows/WSL locking domains, bind-mount aliases and nonparticipating writers are
+outside the coordination guarantee. Network filesystems are unsupported and untested.
+
+**Test coverage.** `test_publication.py` launches independent Python interpreters. A marker
+and explicit `go` message synchronize each boundary; EOF cannot release a paused child,
+and the parent waits for exit before closing its pipes. Tests verify old/new bytes,
+unrelated-file preservation, registry records, receipts, staging and backups, repeated
+recovery, and timeout behavior. Cases cover:
+
+- Same targets, reversed overlapping sets and disjoint sets across different journal
+  directories; disjoint operations are intentionally serialized.
+- Lock timeout without target mutation, process death while holding the lock, concurrent
+  recovery, stable lock inodes and rejection of linked lock files.
+- Death after journal creation, during receipt writes, empty stage allocation, partial
+  staging, completed staging, backup, installation, commit, and every cleanup level.
+- Second-entry boundaries, interrupted rollback, and termination during recovery itself.
+- External targets and a subsequent publication with entirely different targets/journals.
+- Corrupt JSON/receipts, traversal/unexpected targets, staged/backup/target replacement,
+  ancestor replacement, symlink/hardlink attacks, and empty artifact allocation collisions.
+
+Existing workspace, dataset save/commit, export and MCP rollback tests continue exercising
+the production `Workspace` boundary. The root `conftest.py` gives each test a separate
+registry inherited by its subprocesses; no test writes publication state into the real
+user registry. No dependencies, lockfile, RR-03 files, research or threat-model files
+were changed by RR-04.
+
+**Verification commands and environments.** Windows verification used CPython 3.14.10
+on Windows NT 10.0.26300.0 with NTFS test directories. Linux verification used CPython
+3.14.10 on Ubuntu/WSL2, kernel 6.18.58.1-microsoft-standard-WSL2, with publication and
+registry test directories on local ext4. The source checkout was read through `/mnt/e`
+(WSL's 9p/DrvFS mount); this is not verification of cross-host or mixed Windows/WSL
+publication locking. No network filesystem publication was tested.
+
+| Final check | Windows / NTFS | Linux / ext4 |
+|---|---|---|
+| Focused RR-04 suite | 82 passed, 4 skipped (123.11 s) | 86 passed, 0 skipped (118.63 s) |
+| Complete offline suite | 815 passed, 5 skipped (418.41 s) | 819 passed, 1 skipped (390.65 s) |
+| CLI tests after registry-isolation adjustment | 4 passed (43.48 s) | 4 passed (37.55 s) |
+| Full configured strict MyPy | Passed: 69 source files | Passed: 69 source files |
+| Ruff lint | Passed | Passed |
+| Ruff format check | Passed: 166 files | Passed: 166 files |
+| `git diff --check` | Passed, shared checkout | Passed, shared checkout |
+
+The four Windows focused skips were symbolic-link creation tests (artifact, directory,
+lock file, and the existing workspace escape test). Windows hard-link tests passed.
+The additional full-suite skip on each platform was opt-in live providers. Linux ran
+all symbolic-link and hard-link cases. No thread-exception warnings occurred in the
+final suites. Strict MyPy ran with its complete configured scope and no exclusions.
+
+Commands ran from the repository root. Windows tests were run outside the sandbox so
+local sockets, process termination and hard links could be exercised:
+
+```powershell
+.venv\Scripts\python.exe -m pytest packages/geoproduct-core/tests/test_publication.py packages/geoproduct-core/tests/test_publish_lock.py packages/geoproduct-core/tests/test_workspace.py -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+.venv\Scripts\python.exe -m pytest -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+.venv\Scripts\python.exe -m pytest tests/e2e/test_recovery.py -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+.venv\Scripts\mypy.exe
+.venv\Scripts\ruff.exe check .
+.venv\Scripts\ruff.exe format --check .
+git diff --check
+git status --short --branch
+```
+
+Linux commands ran through `wsl -d Ubuntu -- bash -lc`, in
+`/mnt/e/Projects/SideProjects/GeoProductEngineer`. uv 0.13.13, Python and the environment
+were installed only under `/tmp`; `uv sync --locked` preserved the lockfile and the
+Windows virtual environment:
+
+```bash
+export UV_PROJECT_ENVIRONMENT=/tmp/geoproduct-rr04-venv UV_PYTHON_INSTALL_DIR=/tmp/geoproduct-rr04-python UV_CACHE_DIR=/tmp/geoproduct-rr04-cache
+/tmp/geoproduct-rr04-tools/uv sync --locked --python 3.14.10
+/tmp/geoproduct-rr04-venv/bin/python -m pytest packages/geoproduct-core/tests/test_publication.py packages/geoproduct-core/tests/test_publish_lock.py packages/geoproduct-core/tests/test_workspace.py -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+/tmp/geoproduct-rr04-venv/bin/python -m pytest -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+/tmp/geoproduct-rr04-venv/bin/python -m pytest tests/e2e/test_recovery.py -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+/tmp/geoproduct-rr04-venv/bin/mypy --cache-dir /tmp/geoproduct-rr04-mypy
+/tmp/geoproduct-rr04-venv/bin/ruff check .
+/tmp/geoproduct-rr04-venv/bin/ruff format --check .
+```
+
+The CLI test helper in `tests/e2e/test_recovery.py` clears inherited `GEOPRODUCT_*`
+settings. It now explicitly sets a temporary publication registry as well. The four
+affected CLI tests were rerun after that test-isolation adjustment; production code
+was unchanged. The first crash-harness run exposed an EOF/termination race in the test
+pause mechanism; final focused results use the strengthened explicit-release harness.
+
+**Disposition: RR-04 closed for the documented cooperative local-filesystem contract.**
+Production locking, transaction registration before staging, complete recovery validation,
+idempotent rollback/cleanup, unrelated-next-request recovery, independent-process
+coordination and process-termination boundaries are implemented and exercised. This
+does not imply reader atomicity, hostile same-user filesystem-race protection, cross-user
+or mixed Windows/WSL coordination, network-filesystem support, or hardware power-loss
+safety. Those limits are explicit above rather than inferred from passing tests.
+
+RR-03 and all 11 fingerprinted RR-03/research/threat-model files retained their initial
+SHA-256 values. Branch and HEAD remain `work/reliability-rr03-rr04` and
+`935b29ac9aa189bacb6653ed4b573743249290d6`. The index is unchanged. Nothing was staged,
+committed, pushed, reset, rebased or deleted; pre-existing unrelated changes remain.
+
+### RR-03 implementation and contract, 2026-12-05
+
+This section supersedes the historical RR-03 implementation descriptions below.
+RR-04 publication and recovery have not been changed by this work.
+
+`Fetcher.fetch` now uses one monotonic caller deadline from entry through admission,
+process startup, robots, DNS, connection/TLS, redirects, response streaming, result
+validation and cleanup. A capped daemon supervisor owns blocking process and filesystem
+operations. The caller waits on an event in intervals of at most 25 ms, bounded by its
+remaining budget, and rechecks cancellation and the deadline before exposing a result.
+A valid result is returned only after the child has exited, its handle has closed and
+its temporary directory has been removed. Connection retries are explicitly disabled;
+HTTP 503 with Retry-After returns a provider error without a retry or backoff sleep.
+
+Timeout/cancellation returns an error without awaiting OS reaping or filesystem cleanup.
+The supervisor then terminates/kills and joins the child, retries transient cleanup
+failures, and releases its admission slot only after cleanup succeeds. There are at most
+four admitted operations per process, including operations still starting or cleaning
+up. Permanently stuck OS calls retain their slots; subsequent callers time out waiting
+for admission rather than accumulating additional supervisors or children. Finite,
+positive timeouts and a positive size cap no greater than 20 MiB are required.
+
+The result reader bounds metadata and body reads, checks the complete metadata shape,
+content type/kind, timezone-aware timestamp, text type, body size and SHA-256. Missing,
+partial, invalid or mismatched results cannot become a successful fetch. Existing public
+address validation, connection pinning, environment-proxy refusal, redirect checks,
+robots policy, content-type restrictions and byte limits remain in the transport path.
+
+Injected transports are now limited to trusted offline `httpx2.MockTransport` hooks;
+other transports are rejected. Hooks share the caller deadline and admission limit but
+are not an SSRF boundary and cannot be forcibly stopped. Their handlers must not perform
+network IO or persistence. A blocked hook retains its slot until it returns. Real network
+integrations must use the default guarded transport.
+
+MCP passes the request's cancellation event to the actual guarded operation. Source
+persistence is reached only after successful fetch and a cancellation check; each later
+mutation has another cancellation check. Source persistence is outside the fetch budget.
+Cancellation during an already-started filesystem mutation cannot undo that mutation;
+this change does not claim atomic cancellation or rollback of source persistence.
+
+**Cleanup and platform limits.** A child watchdog waits on the multiprocessing parent
+sentinel (a process handle on Windows, a pipe on POSIX) and the shared absolute deadline.
+After child initialization, parent death or deadline expiry causes immediate child exit,
+even when its main thread is blocked in the tested network operations. Parent death
+before watchdog initialization, a stalled interpreter/GIL, OS suspension or uninterruptible
+kernel operations have no hard real-time guarantee. Supervisor thread creation and the
+caller-supplied cancellation predicate must also make progress. Abrupt parent death can
+leave its private `geoproduct-fetch-*` temporary directory; there is no automatic orphan
+directory scavenger. Normal timeout/cancellation cleanup is asynchronous, and is tested
+to finish within five seconds on the tested hosts, not guaranteed against arbitrary OS
+or filesystem stalls. No promise of hard real-time process startup, reaping, disk IO or
+power-loss cleanup is made.
+
+| Acceptance behavior | Specific evidence |
+|---|---|
+| Single deadline through transport phases | `test_transport_phase_is_interrupted_and_reaped`: spawned real HTTP stack, blocked DNS/connect API boundaries, real stalled TLS socket, dripping document/robots body and delayed redirect chain; phase-entry assertions prevent startup timeouts from masquerading as transport coverage. |
+| Startup, result handling and cleanup cannot hold the caller | `test_blocked_lifecycle_does_not_hold_caller_or_release_slot` and `test_forced_reap_can_outlive_caller_without_releasing_admission`; injected blocking boundaries, not claims about reproducing kernel hangs. |
+| Result integrity | `test_exited_worker_malformed_results_are_never_accepted`: eight malformed payload/body cases; existing partial-writer test covers a writer that remains alive. |
+| No success following timeout/cancellation | Deadline/cancellation checks at admission, during waits and immediately before delivery; blocked-hook tests return timeout even when a handler subsequently returns data. |
+| Concurrency and cleanup | `test_concurrent_callers_spawn_at_most_four_workers`: six callers, four actual DNS workers, cancellation, reaping and temporary-directory removal. `test_four_stuck_hooks_hold_all_slots_until_they_return` covers retained capacity; lifecycle-error tests cover startup failure, a POSIX close race and cleanup retries. |
+| Parent death | `test_worker_exits_after_parent_is_killed`: independent parent killed while its child is in DNS or streaming; verifies child exit separately from parent cleanup. |
+| SSRF and retry policy | Existing address/URL/content/size tests plus `test_real_transport_success_ssrf_and_no_implicit_retries`: successful socket fetch, redirect to private address refused, one failed connection attempt, one HTTP 503 request. |
+| MCP cancellation and persistence | `test_mcp_cancellation_stops_actual_guarded_dns_and_persists_nothing` cancels through the actual async call wrapper; source snapshot unchanged. `test_failed_or_cancelled_fetch_preserves_existing_source` covers timeout, failure, cancellation and cancellation at the fetch-to-persistence handoff. |
+
+The transport tests route a validated public test address to a local server only inside
+the test child. DNS and TCP connection stalls are injected at their blocking API calls;
+they do not reproduce an outage in a real external resolver or Internet route. TLS and
+streaming stalls use real sockets. Tests allow 700 ms scheduling overhead over the
+configured transport budget and 300 ms after cancellation is observed; these are test
+thresholds, not unconditional OS latency guarantees.
+
+**Verification against the final RR-03 source, 2026-12-05.** Both environments used
+CPython 3.14.10 and the existing `uv.lock`; no dependency or lockfile changes were made.
+Windows is NT 10.0.26300.0. POSIX verification used Ubuntu under WSL2, Linux
+6.18.58.1-microsoft-standard-WSL2; other POSIX systems were not exercised.
+
+| Check | Windows | Linux / WSL2 |
+|---|---|---|
+| Focused RR-03 tests | 90 passed, 0 skipped, no warnings (166.52 s) | 90 passed, 0 skipped, no warnings (136.19 s) |
+| Complete offline suite | 769 passed, 2 skipped (278.84 s) | 770 passed, 1 skipped (247.14 s) |
+| Strict MyPy, full configured scope | Passed, 68 source files | Failed: 7 errors, all in the unchanged experimental `publish_lock.py` |
+| Strict MyPy excluding only the existing RR-04 prototype | Not needed; full scope passed | Passed, 67 source files |
+| Ruff lint / format | Passed / 162 files formatted | Passed / 162 files formatted |
+| `git diff --check` | Passed | Same working tree |
+
+Windows skips: opt-in live providers and symbolic-link creation unavailable. Linux skip:
+opt-in live providers only. The full suites also execute existing publication tests;
+their passing does not close RR-04. The seven Linux MyPy errors in the pre-existing,
+unintegrated prototype are missing Windows-only `msvcrt`/`winerror` attributes and unused
+POSIX `fcntl` ignores. This work deliberately leaves that RR-04 file unchanged.
+
+Exact Windows verification commands, run from the repository root outside the sandbox
+so local socket and subprocess tests can execute:
+
+```powershell
+.venv\Scripts\python.exe -m pytest packages/geoproduct-core/tests/test_fetch.py packages/geoproduct-core/tests/test_fetch_lifecycle.py packages/geoproduct-mcp/tests/test_fetch_cancellation.py -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+.venv\Scripts\python.exe -m pytest -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+.venv\Scripts\mypy.exe
+.venv\Scripts\ruff.exe check .
+.venv\Scripts\ruff.exe format --check .
+git diff --check
+```
+
+Exact Linux verification commands, run through `wsl -d Ubuntu -- bash -lc` from
+`/mnt/e/Projects/SideProjects/GeoProductEngineer`. uv 0.13.13 and its downloaded Python
+were isolated under `/tmp`; the workspace's Windows environment was preserved:
+
+```bash
+export UV_PROJECT_ENVIRONMENT=/tmp/geoproduct-rr03-venv UV_PYTHON_INSTALL_DIR=/tmp/geoproduct-rr03-python UV_CACHE_DIR=/tmp/geoproduct-rr03-cache
+/tmp/geoproduct-rr03-tools/uv sync --locked --python 3.14.10
+/tmp/geoproduct-rr03-venv/bin/python -m pytest packages/geoproduct-core/tests/test_fetch.py packages/geoproduct-core/tests/test_fetch_lifecycle.py packages/geoproduct-mcp/tests/test_fetch_cancellation.py -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+/tmp/geoproduct-rr03-venv/bin/python -m pytest -q -W error::pytest.PytestUnhandledThreadExceptionWarning
+/tmp/geoproduct-rr03-venv/bin/mypy --cache-dir /tmp/geoproduct-rr03-mypy
+/tmp/geoproduct-rr03-venv/bin/mypy --cache-dir /tmp/geoproduct-rr03-mypy --exclude "publish_lock[.]py$"
+/tmp/geoproduct-rr03-venv/bin/ruff check .
+/tmp/geoproduct-rr03-venv/bin/ruff format --check .
+```
+
+**Disposition:** RR-03 is ready to close for the documented caller deadline,
+cancellation and asynchronous cleanup contract. This does not assert hard real-time OS
+behavior or removal of orphan temporary directories after abrupt parent death. The
+complete repository is not release-ready: RR-04 remains open, and the unmodified RR-04
+prototype causes the seven full-scope Linux typing errors above. No files were staged,
+committed or pushed; branch and HEAD remain `work/reliability-rr03-rr04` and
+`935b29ac9aa189bacb6653ed4b573743249290d6`.
+
+### Reliability follow-up: partial safeguards
+
+RR-03 and RR-04 remain open. A robots.txt timeout now propagates instead of starting the
+document request. The default guarded fetch now uses a spawned process and a shared
+deadline, with parent-side cancellation, process termination and joining and a per-process
+four-worker limit. The MCP fetch passes its cancellation flag. Blocking-worker timeout and
+cancellation tests pass on Windows. This is not yet a proven whole-lifecycle guarantee:
+custom injected transports still run in-process, process startup and result-file reads are not
+independently interruptible, parent crash orphan handling is unverified, downstream
+persistence lies outside the worker, and DNS, redirects and slow-stream scenarios have
+not received complete subprocess coverage. POSIX remains untested.
+
+The guarded worker now writes results into a temporary directory and the parent waits for
+worker exit before reading them, avoiding the earlier large blocking pipe receive.
+Timeout and cancellation terminate and join the worker before temporary cleanup. The
+caller-supplied transport hook explicitly runs in-process and has no equivalent SSRF,
+deadline or cancellation guarantee. Process startup, local result-file reads and forced
+reaping are not bounded by an independently interruptible mechanism; parent death can leave
+workers or temporary data. Do not treat the current implementation as a complete
+whole-lifecycle deadline.
+Journal recovery now checks the journal name, entry types and transaction artifact naming
+before making changes. Recovery also rejects targets outside the journal directory tree
+unless explicitly included in the current publish request. This limited scope check does
+not establish ownership of files inside that tree; external targets omitted from a later
+request cannot be recovered automatically. Recovery and publication remain uncoordinated
+across processes. Do not treat recovery
+of an untrusted journal as safe. Windows/POSIX crash, cancellation and cross-process
+guarantees remain unverified.
+
+Verification follow-up: on Windows with Python 3.14.10, the complete offline suite ran
+outside the sandbox and reported 716 passed and 2 skipped (live providers disabled and
+symlink creation unavailable). Strict mypy passed for 68 source files; Ruff lint and
+format checks passed. A sandboxed in-process MCP client test stalled before server startup:
+Python's asyncio event loop was blocked creating its internal socket pair. The identical
+test passed outside the sandbox (1 passed), which supports an environment-specific
+restriction rather than demonstrating an MCP lifecycle defect. This result does not
+establish the missing deadline, worker termination, journal trust or cross-process guarantees.
+
+The original RR-04 identifier in the historical audit below referred to out-of-range
+GeoJSON coordinates reaching export. The collection-stage regression
+`test_collect_geojson_rejects_out_of_range` now verifies rejection for that specific
+input before export. The current RR-04 publishing and recovery work is a separate,
+still-open reliability concern; the original regression does not prove all ingestion
+routes or live provider data are safe.
+
 ### RR-04 cross-process and crash-review correction, 2026-12-01
 
 **Confirmed gaps: RR-04 remains open.** The later review found that the prior description

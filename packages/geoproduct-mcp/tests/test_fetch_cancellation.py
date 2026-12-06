@@ -1,8 +1,6 @@
 """RR-03: the MCP cancellation boundary stops a guarded fetch before persistence."""
 
 import multiprocessing
-import os
-import socket
 import threading
 import time
 from pathlib import Path
@@ -11,6 +9,7 @@ from typing import Any
 import anyio
 import httpx2
 import pytest
+from fetch_worker_support import blocked_dns_worker
 
 import geoproduct.fetch as fetch_module
 from geoproduct.errors import GeoProductError
@@ -19,19 +18,6 @@ from geoproduct.schemas import ErrorCode, SourceType
 from geoproduct_mcp.calls import call
 from geoproduct_mcp.tools import sources
 from geoproduct_mcp.tools.common import Done, Job, ServerState
-
-
-def blocked_dns_worker(*args: Any) -> None:
-    # Runs in a spawned interpreter, so this imports the original worker.
-    from geoproduct.fetch import _fetch_worker
-
-    def blocked(*args: Any, **kwargs: Any) -> Any:
-        Path(os.environ["GEOPRODUCT_TEST_DNS_MARKER"]).touch()
-        threading.Event().wait(60)
-        raise OSError("unreleased test DNS")
-
-    socket.getaddrinfo = blocked
-    _fetch_worker(*args)
 
 
 def register(state: ServerState) -> str:

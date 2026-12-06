@@ -9,6 +9,7 @@ import time
 
 import httpx2
 import pytest
+from fetch_worker_support import blocked_worker, partial_worker
 
 import geoproduct.fetch as fetch_module
 from geoproduct.errors import GeoProductError
@@ -28,19 +29,8 @@ PAGE = (
 )
 
 
-def _blocked_fetch_worker(*args: object) -> None:
-    time.sleep(30)
-
-
-def _partial_result_fetch_worker(result_path: str, *args: object) -> None:
-    from pathlib import Path
-
-    Path(result_path + ".json").write_text('{"incomplete":', encoding="utf-8")
-    time.sleep(30)
-
-
 def test_partial_worker_result_cannot_block_parent(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(fetch_module, "_fetch_worker", _partial_result_fetch_worker)
+    monkeypatch.setattr(fetch_module, "_fetch_worker", partial_worker)
     started = time.monotonic()
     with pytest.raises(GeoProductError) as caught:
         Fetcher("test-suite/1.0", timeout_s=1).fetch("https://example.org/")
@@ -52,7 +42,7 @@ def test_partial_worker_result_cannot_block_parent(monkeypatch: pytest.MonkeyPat
 def test_guarded_fetch_terminates_and_joins_blocked_worker(
     monkeypatch: pytest.MonkeyPatch, cancel: bool
 ) -> None:
-    monkeypatch.setattr(fetch_module, "_fetch_worker", _blocked_fetch_worker)
+    monkeypatch.setattr(fetch_module, "_fetch_worker", blocked_worker)
     before = {p.pid for p in multiprocessing.active_children()}
     started = time.monotonic()
     client = Fetcher("test-suite/1.0", timeout_s=2 if cancel else 0.5)

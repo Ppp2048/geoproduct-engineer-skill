@@ -21,10 +21,12 @@ class Child:
     def __init__(self, root: Path, name: str, **config: Any) -> None:
         self.marker = root / f"{name}.marker"
         config["marker"] = str(self.marker)
+        config["expected_registry"] = os.environ["GEOPRODUCT_PUBLISH_STATE"]
         path = root / f"{name}.config"
         path.write_text(json.dumps(config))
         self.process = subprocess.Popen(
             [sys.executable, str(PROBE), str(path)],
+            env={**os.environ, "GEOPRODUCT_PUBLISH_STATE": os.environ["GEOPRODUCT_PUBLISH_STATE"]},
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,

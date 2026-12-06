@@ -18,6 +18,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from socketserver import TCPServer
 from typing import Any
 
 import httpcore2
@@ -189,7 +190,15 @@ def main() -> None:
             self.end_headers()
             self.wfile.write(b"hello")
 
-    server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+    class LocalServer(ThreadingHTTPServer):
+        def server_bind(self) -> None:
+            # HTTPServer.server_bind performs reverse DNS via getfqdn; avoid external
+            # resolver stalls before the probe can even begin on some macOS runners.
+            TCPServer.server_bind(self)
+            self.server_name = "localhost"
+            self.server_port = self.server_address[1]
+
+    server = LocalServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     fetch_module._fetch_worker = transport_worker
     config = json.dumps({"scenario": scenario, "root": str(root), "port": server.server_port})

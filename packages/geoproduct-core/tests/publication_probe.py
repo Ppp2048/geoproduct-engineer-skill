@@ -1,6 +1,7 @@
 """Independent process used by RR-04 tests; fault injection is confined to tests."""
 
 import json
+import os
 import sys
 import threading
 from pathlib import Path
@@ -11,6 +12,8 @@ import geoproduct.workspace as workspace
 
 def main() -> None:
     config = json.loads(Path(sys.argv[1]).read_text())
+    if os.environ.get("GEOPRODUCT_PUBLISH_STATE") != config["expected_registry"]:
+        raise RuntimeError("child publication registry differs from its parent")
     marker = Path(config["marker"])
     phase = config.get("phase")
     count = 0

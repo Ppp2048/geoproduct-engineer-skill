@@ -65,6 +65,14 @@ def children() -> Iterator[list[Child]]:
         child.kill()
 
 
+@pytest.fixture
+def corrupt_registry(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Confine deliberately unrecoverable evidence to this test and its children."""
+    registry = tmp_path / "corrupt-registry"
+    monkeypatch.setenv("GEOPRODUCT_PUBLISH_STATE", str(registry))
+    return registry
+
+
 def spawn(children: list[Child], root: Path, name: str, **config: Any) -> Child:
     child = Child(root, name, **config)
     children.append(child)
@@ -343,6 +351,7 @@ def snapshot(root: Path) -> dict[str, bytes]:
 )
 def test_recovery_rejects_tampering_without_any_file_mutation(
     tmp_path: Path,
+    corrupt_registry: Path,
     children: list[Child],
     tamper: str,
 ) -> None:
@@ -357,8 +366,7 @@ def test_recovery_rejects_tampering_without_any_file_mutation(
     )
     child.wait()
     child.kill()
-    registry = Path(os.environ["GEOPRODUCT_PUBLISH_STATE"])
-    record = next(registry.glob("*.json"))
+    record = next(corrupt_registry.glob("*.json"))
     data = json.loads(record.read_text())
     entry = data["entries"][0]
     victim = tmp_path / "victim.txt"
@@ -414,16 +422,53 @@ def test_unknown_legacy_journal_never_authorizes_paths(tmp_path: Path) -> None:
     assert snapshot(tmp_path) == before
 
 
+def test_corrupt_registry_is_confined_and_shared_registry_recovers(
+    tmp_path: Path, children: list[Child], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    shared = tmp_path / "shared-registry"
+    corrupt = tmp_path / "corrupt-registry"
+    monkeypatch.setenv("GEOPRODUCT_PUBLISH_STATE", str(shared))
+    directory, a, b = files(tmp_path)
+    with monkeypatch.context() as isolated:
+        isolated.setenv("GEOPRODUCT_PUBLISH_STATE", str(corrupt))
+        child = spawn(
+            children,
+            tmp_path,
+            "corrupt-writer",
+            journals=str(directory),
+            phase="installed",
+            files={str(a): "new-a", str(b): "new-b"},
+        )
+        child.wait()
+        child.kill()
+        record = next(corrupt.glob("*.json"))
+        receipt = Path(json.loads(record.read_text())["receipt"])
+        receipt.write_text("tampered")
+        before = snapshot(tmp_path)
+        with pytest.raises(ValueError, match="invalid publish journal receipt"):
+            Workspace.publish_files(tmp_path / "other-journals", {tmp_path / "other": b"new"})
+        assert snapshot(tmp_path) == before
+        assert record.exists()
+    assert os.environ["GEOPRODUCT_PUBLISH_STATE"] == str(shared)
+    clean = tmp_path / "clean" / "output"
+    Workspace.publish_files(tmp_path / "clean-journals", {clean: b"ok"})
+    assert clean.read_bytes() == b"ok"
+    assert record.exists()
+    assert receipt.read_text() == "tampered"
+    assert not list(shared.glob("*.json"))
+
+
 def test_colliding_artifact_is_preserved_and_blocks_recovery(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    corrupt_registry: Path,
 ) -> None:
     directory, a, b = files(tmp_path)
     collision: list[Path] = []
 
     def collide(phase: str) -> None:
         if phase == "journal":
-            record = next(Path(os.environ["GEOPRODUCT_PUBLISH_STATE"]).glob("*.json"))
+            record = next(corrupt_registry.glob("*.json"))
             entry = json.loads(record.read_text())["entries"][0]
             path = Path(entry["staged"])
             path.write_bytes(b"")  # even an empty collision must not become owned
@@ -462,6 +507,7 @@ def test_partial_receipt_write_is_recoverable(tmp_path: Path, children: list[Chi
 
 def test_directory_symlink_is_rejected_before_recovery_mutation(
     tmp_path: Path,
+    corrupt_registry: Path,
     children: list[Child],
 ) -> None:
     directory, a, b = files(tmp_path)

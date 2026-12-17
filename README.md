@@ -10,6 +10,7 @@
 ![MCP server: 21 tools](https://img.shields.io/badge/MCP%20server-21%20tools-58a6ff)
 ![Agent Skill: 11 workflows](https://img.shields.io/badge/Agent%20Skill-11%20workflows-a371f7)
 ![Pipeline engine: 18 stages](https://img.shields.io/badge/pipeline%20engine-18%20stages-3fb950)
+[![M8ven Score](https://m8ven.ai/badge/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?v=80fe2b1aa4bf876cf47e198d0dab6bc8)](https://m8ven.ai/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?s=readme)
 
 **[Quick start](#quick-start)** · **[Install](#installation)** · **[Examples](#example-workflows)** · **[Pipelines](#how-the-pipeline-engine-works)** · **[Data licences](#providers-and-data-licences)** · **[Limitations](#limitations)** · **[Docs](#documentation)**
 
@@ -452,3 +453,5 @@ Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains the devel
 ## Licence
 
 The code is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE). Data you collect or produce with it is covered by its sources' licences, as described above.
+
+

@@ -5,6 +5,7 @@ Exit codes: 0 success, 1 failed run or error, 2 usage error, 3 run cancelled,
 """
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -15,6 +16,21 @@ from typing import Any
 
 from pydantic import JsonValue
 
+from geoproduct.acquisition import (
+    AcquisitionError,
+    ArtifactCompatibilityError,
+    available_connectors,
+    execute_offline,
+    execute_source,
+    inspect_operation,
+    list_operations,
+    read_artifact,
+    recover_acquisition_publication,
+    recover_operation,
+)
+from geoproduct.acquisition_lifecycle import OperationRecordError
+from geoproduct.artifact_migration import migrate_artifact, read_migration
+from geoproduct.connector_contract import ExecutionRequest
 from geoproduct.engine import Runner, load_spec_file
 from geoproduct.engine.spec import with_params
 from geoproduct.errors import GeoProductError
@@ -122,6 +138,37 @@ def build_parser() -> argparse.ArgumentParser:
     inspect_snapshot.add_argument("project_id")
     inspect_snapshot.add_argument("source_id")
     inspect_snapshot.add_argument("digest")
+    artifact = commands.add_parser("artifact", help="inspect an acquired project artifact")
+    artifact.add_argument("project_id")
+    artifact.add_argument("artifact_id")
+    commands.add_parser("connectors", help="list built-in acquisition connector capabilities")
+    acquire = commands.add_parser("acquire", help="acquire a registered project source")
+    acquire.add_argument("project_id")
+    acquire.add_argument("request", help="path to a JSON execution request")
+    acquire.add_argument("--usage", required=True, help="JSON usage declaration")
+    acquire.add_argument("--allow-network", action="store_true", help="allow network connectors")
+    migration = commands.add_parser("artifact-migrate", help="reassess a legacy artifact")
+    migration.add_argument("project_id")
+    migration.add_argument("artifact_id")
+    migrated = commands.add_parser("artifact-migration", help="inspect a migrated representation")
+    migrated.add_argument("project_id")
+    migrated.add_argument("digest")
+    operations = commands.add_parser(
+        "acquisition-operations", help="list acquisition operation records"
+    )
+    operations.add_argument("project_id")
+    operation = commands.add_parser(
+        "acquisition-operation", help="inspect an acquisition operation"
+    )
+    operation.add_argument("project_id")
+    operation.add_argument("operation_id")
+    recovery = commands.add_parser("acquisition-recover", help="recover an interrupted acquisition")
+    recovery.add_argument("project_id")
+    recovery.add_argument("operation_id")
+    publication_recovery = commands.add_parser(
+        "acquisition-recover-publication", help="recover acquisition publication journals"
+    )
+    publication_recovery.add_argument("project_id")
     return parser
 
 
@@ -169,6 +216,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     except GeoProductError as exc:
         _print_error(exc, args.json)
         return EXIT_FAILED
+    except (AcquisitionError, ArtifactCompatibilityError, OperationRecordError) as exc:
+        if args.json:
+            _emit({"error": {"code": exc.code, "message": str(exc)}})
+        else:
+            print(f"{exc.code}: {exc}", file=sys.stderr)
+        return EXIT_FAILED
     except (ValueError, OSError) as exc:
         _print_error(GeoProductError(ErrorCode.invalid_input, str(exc)), args.json)
         return EXIT_FAILED
@@ -179,6 +232,65 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _dispatch(args: argparse.Namespace) -> int:
     workspace = make_workspace(args)
+    if args.command == "connectors":
+        return _emit([item.model_dump(mode="json") for item in available_connectors()])
+    if args.command == "acquire":
+        folder = workspace.path("projects", args.project_id)
+        execution_request = ExecutionRequest.model_validate(
+            json.loads(Path(args.request).read_text(encoding="utf-8"))
+        )
+        usage = UsageRequest.model_validate(json.loads(args.usage))
+        execute = execute_source if args.allow_network else execute_offline
+        execution_result = execute(folder, execution_request, usage)
+        _emit(execution_result.model_dump(mode="json"))
+        return EXIT_OK if execution_result.status == "succeeded" else EXIT_FAILED
+    if args.command in {"artifact-migrate", "artifact-migration"}:
+        folder = workspace.path("projects", args.project_id)
+        result = (
+            migrate_artifact(folder, args.artifact_id)
+            if args.command == "artifact-migrate"
+            else read_migration(folder, args.digest)
+        )
+        return _emit(result.model_dump(mode="json"))
+    if args.command in {
+        "acquisition-operations",
+        "acquisition-operation",
+        "acquisition-recover",
+        "acquisition-recover-publication",
+    }:
+        folder = workspace.path("projects", args.project_id)
+        if args.command == "acquisition-operations":
+            return _emit([item.model_dump(mode="json") for item in list_operations(folder)])
+        if args.command == "acquisition-recover-publication":
+            return _emit(
+                [item.model_dump(mode="json") for item in recover_acquisition_publication(folder)]
+            )
+        operation = (
+            recover_operation if args.command == "acquisition-recover" else inspect_operation
+        )(folder, args.operation_id)
+        return _emit(operation.model_dump(mode="json"))
+    if args.command == "artifact":
+        folder = workspace.path("projects", args.project_id)
+        artifact = read_artifact(folder, args.artifact_id, require_validated=False)
+        artifact_details = artifact.model_dump(mode="json")
+        artifact_details["compatibility_status"] = (
+            "current" if artifact.schema_version == "geoproduct-artifact/v3" else "legacy_supported"
+        )
+        artifact_details["migration_status"] = (
+            "not_applicable"
+            if artifact.schema_version == "geoproduct-artifact/v3"
+            else "not_migrated"
+        )
+        if artifact.schema_version != "geoproduct-artifact/v3":
+            artifact_path = project_path(
+                folder, "data", "artifacts", f"{artifact.artifact_id}.json"
+            )
+            digest = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+            target = project_path(folder, "data", "artifact-migrations", f"{digest}.json")
+            if target.exists():
+                read_migration(folder, digest)
+                artifact_details["migration_status"] = "migrated"
+        return _emit(artifact_details)
     if args.command == "source":
         registry = SourceRegistry(workspace.path("source-registry"))
         if args.source_command == "register":

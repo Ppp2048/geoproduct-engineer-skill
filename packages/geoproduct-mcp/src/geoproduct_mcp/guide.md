@@ -1,5 +1,8 @@
 # GeoProduct Engineer: working method
 
+For contributors, the repository's canonical roadmap is `docs/PROJECT_ROADMAP.md` and its
+architecture is `docs/architecture.md`. These describe planned work as well as existing tools.
+
 This server builds geographic datasets from evidence. It does not research on its own:
 you (the agent) find and judge sources with your own tools; the server records your
 judgement, fetches and hashes sources, calls map providers, runs registered pipeline

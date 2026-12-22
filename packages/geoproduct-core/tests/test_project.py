@@ -58,7 +58,13 @@ def test_intake_tracks_assumptions_and_confirmed() -> None:
 
 @pytest.mark.parametrize(
     "bbox",
-    [[0, 0, 181, 1], [False, 0, 1, 1], [0, 0, float("nan"), 1], [1, 0, 0, 1]],
+    [
+        [0, 0, 181, 1],
+        [False, 0, 1, 1],
+        [0, 0, float("nan"), 1],
+        [1, 0, 1, 1],
+        [180, -1, -180, 1],
+    ],
 )
 def test_invalid_bounds_rejected(bbox: list[object]) -> None:
     with pytest.raises(ValidationError):

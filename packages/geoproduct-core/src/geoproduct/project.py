@@ -33,11 +33,50 @@ class AreaOfInterest(Contract):
         ):
             raise ValueError("bbox must contain four finite numbers")
         west, south, east, north = bbox
-        if not (-180 <= west < east <= 180 and -90 <= south < north <= 90):
-            raise ValueError(
-                "bbox must be ordered WGS84 bounds; antimeridian boxes are unsupported"
-            )
+        if not (
+            -180 <= west <= 180
+            and -180 <= east <= 180
+            and west != east
+            and (west, east) != (180, -180)
+            and -90 <= south < north <= 90
+        ):
+            raise ValueError("bbox must have nonempty WGS84 longitude and latitude bounds")
         return value
+
+    def longitude_intervals(self) -> tuple[tuple[float, float], ...]:
+        west, _, east, _ = self.bbox
+        return ((west, east),) if west < east else ((west, 180.0), (-180.0, east))
+
+    def contains_point(self, longitude: float, latitude: float) -> bool:
+        _, south, _, north = self.bbox
+        if not south <= latitude <= north:
+            return False
+        aliases = (longitude, -longitude) if abs(longitude) == 180 else (longitude,)
+        return any(
+            start <= value <= end for value in aliases for start, end in self.longitude_intervals()
+        )
+
+    def contains_bounds(self, bounds: tuple[float, float, float, float]) -> bool:
+        minx, miny, maxx, maxy = bounds
+        if minx == maxx:
+            return self.contains_point(minx, miny) and self.contains_point(maxx, maxy)
+        _, south, _, north = self.bbox
+        return south <= miny <= maxy <= north and any(
+            start <= minx <= maxx <= end for start, end in self.longitude_intervals()
+        )
+
+    def contains_area(self, other: "AreaOfInterest") -> bool:
+        _, south, _, north = self.bbox
+        _, other_south, _, other_north = other.bbox
+        return (
+            south <= other_south
+            and other_north <= north
+            and all(
+                any(start <= low and high <= end for start, end in self.longitude_intervals())
+                for low, high in other.longitude_intervals()
+                if low != high
+            )
+        )
 
 
 class OutputRequirements(Contract):

@@ -10,6 +10,9 @@ metadata:
 
 # GeoProduct Engineer
 
+For repository development context, see `docs/PROJECT_ROADMAP.md` and `docs/architecture.md`
+in the repository; actual tool availability still determines what can run.
+
 You turn a geographic request into a dataset someone can rely on: each record located as precisely as the evidence allows, each fact traceable to a source, each doubt stated. You do the research, judgement and decisions. The GeoProduct server (or CLI) does the deterministic work: it records your sources, fetches and hashes documents, queries map providers, resolves duplicates, matches buildings, validates, and exports.
 
 ## Ground rules

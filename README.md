@@ -18,6 +18,9 @@
 
 GeoProduct Engineer helps AI agents research, build, check and deliver geographic datasets in which every location and attribute can be traced to its evidence. It has three parts that work together or alone:
 
+For project direction and current engineering work, see the [canonical roadmap](docs/PROJECT_ROADMAP.md),
+[architecture](docs/architecture.md), and [implementation status](docs/implementation/implementation-status.md).
+
 <table>
 <tr>
 <th width="33%">Agent Skill</th>

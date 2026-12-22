@@ -1,5 +1,9 @@
 # Project platform implementation status
 
+The canonical product phase sequence is [PROJECT_ROADMAP.md](../PROJECT_ROADMAP.md). This
+document records implementation evidence and limitations; the research roadmap cited below uses
+historical phase numbering and is not the current canonical sequence.
+
 The architecture reference is the research branch at commit
 `fef9d8bf77d5ffce7cacd2b7c89f068ace896c33`. Its
 [`implementation-roadmap.md`](https://github.com/Ppp2048/geoproduct-engineer-skill/blob/fef9d8bf77d5ffce7cacd2b7c89f068ace896c33/docs/research/implementation-roadmap.md)
@@ -14,10 +18,26 @@ this milestone does not change fetch or publication.
 | Python orchestration and typed project requirements | Project intake | Implemented: v1 model, stable UUID, validation and deterministic serialization. |
 | Ask unresolved questions and separate assumptions | Project intake | Implemented: deterministic questions and validated answers; no LLM dependency. |
 | Isolate metadata, data and outputs | Project creation | Implemented: exclusive ID-named folder, validated reopening and no overwrite. |
-| Source/licence registry and connectors | Source foundation | Implemented: immutable v1 local source records, conservative usage checks, CLI and project metadata snapshots; connector contracts are declarative only. |
-| Provenance-bearing validated data and renderers | Later | Planned; professional, artistic and thematic renderers remain separate. |
+| Source/licence registry and connectors | Source foundation | Partial: immutable source snapshots, conservative usage checks, CLI, local GeoJSON and byte-limited USGS feed acquisition; coverage and permissions remain declared rather than independently verified. |
+| Provenance-bearing validated data and renderers | Data foundation and later | Validated local acquisition artifacts with provenance exist; professional, artistic and thematic renderers remain planned. |
 | MCP project orchestration | Later | Deferred pending bounded contracts and permissions. |
-| Rust | Later | Deferred pending measured performance evidence. |
+| Rust | Experimental | Acquisition optionally uses Rust structural inspection, compares counts and bounds with Python, and records the path in artifact evidence. Python/GEOS remains authoritative; no end-to-end acceleration is established. |
+
+The local GeoJSON acquisition test exercises the installed Windows debug extension through
+policy, snapshot verification, QA, publication and reopening; a simulated engine disagreement
+blocks publication. A single run of the existing point-only microbenchmark on Windows with a
+debug build (Python 3.14.10, rustc 1.100.0) measured Python/Rust at 0.00315/0.00360 seconds for 100 points and 0.16775/0.10933
+seconds for 10,000 points. This is not an integrated benchmark, has no repeated-run statistics,
+and `tracemalloc` excludes native allocations; no speedup or memory conclusion follows. Linux,
+production packaging, richer geometries, process peak memory and native-call cancellation remain
+unverified. Live Natural Earth, Overture and STAC acquisition and this lifecycle's MCP interface
+are not implemented by this slice.
+
+Windows verification with the debug extension: focused acquisition and engine tests 76 passed,
+2 skipped (symlink permissions); full offline suite 905 passed, 7 skipped (one live-provider opt-in
+and six symlink permission restrictions). The full suite was collected before the additional
+Python-fallback test was added; that test passed in the final focused run. Strict mypy, Ruff lint
+and format checks, Rust tests, Clippy, Rust formatting and `git diff --check` passed.
 
 Intake currently requires explicit answers to the listed project questions before creation;
 it does not infer requirements from natural language, validate provider availability or
@@ -27,13 +47,142 @@ directory; failures can leave the newly reserved directory for manual inspection
 
 Registry records describe supplied metadata and are not legal advice. Unknown permissions
 never authorize the corresponding use; restrictions and geographic or product limits require
-review. `geoproduct source register RECORD.json`, `source list`, `source show ID`, and
+review. Source temporal-coverage prose and structured coverage start/end dates also require
+review: acquisition and reopening reject them until their semantics can be enforced. This may
+make artifacts produced under the earlier date-ignoring behavior unavailable for validated reads;
+their files are preserved, and no temporal evidence is invented. `geoproduct source register RECORD.json`, `source list`, `source show ID`, and
 `source validate ID --usage JSON` operate on workspace metadata. `source associate PROJECT_ID ID`
 copies a validated immutable source snapshot into project metadata. Project specifications may
 also list `source_ids`; these references do not automatically create or verify snapshots.
+
+Windows verification of the temporal boundary: four focused acquisition/reopening tests and
+three focused USGS tests passed. The full offline suite passed 1,008 tests with 13 skips; a
+separate Rust-enabled focused run passed 80 with one symlink-permission skip. Strict mypy,
+Ruff, Rust unit tests, Clippy, Rust formatting and `git diff --check` passed. The earlier
+interrupted run's failures remain unexplained because its tracebacks were not captured.
 Atomic exclusive installation uses hard links and requires filesystem support; this is not a
-power-loss durability guarantee. No live connector is included. The next milestone is a
-policy-aware connector integration with validated data and provenance propagation.
+power-loss durability guarantee. A network-capable USGS connector is described below; one
+opt-in live smoke test has been run, with no claim of ongoing provider availability.
+
+### USGS earthquake summary feed connector
+
+`usgs-earthquake-feed/1` accepts only documented HTTPS USGS summary-feed URLs, GeoJSON,
+declared EPSG:4326, earthquake category, source coverage and explicit licence/usage terms.
+In the registered source metadata, supply either `sha256` for pinned mode or
+`snapshot_mode: "capture"` without `sha256` for a changing feed. `acquire_source` / `execute_source` or
+`geoproduct acquire ... --allow-network` opt in to network access; the existing offline APIs
+continue to refuse it. The guarded fetcher applies public-address/redirect checks, robots rules,
+a byte limit, cancellation and the remaining acquisition deadline. Redirect targets are checked
+against the feed allowlist after retrieval; public redirect destinations may be contacted before
+that check. No retry, credential handling, pagination or temporal query is supported.
+
+The feed changes frequently. Capture mode records each exact response as base64 and SHA-256 inside
+the same journal-published artifact, together with retrieval and policy evidence. Reopening checks
+the captured bytes against the recorded hash and parsed data. A new request ID captures a fresh
+response; retrying an already successful request ID returns its original artifact. Pinned mode
+still rejects a changed response. The source metadata snapshot identifies the feed and terms, not
+the feed contents; the artifact's input checksum identifies the captured content. These unkeyed
+hashes detect inconsistencies but cannot prove provider authenticity against deliberate edits.
+Captured bytes increase artifact size and count against the request's input byte limit before
+base64 encoding. The acquisition deadline starts after request locking and operation setup;
+lock waits, local parsing and publication are not hard-bounded by that deadline.
+By default, every returned feature must pass the project AOI and QA checks. To opt in to a
+derived point subset, set `metadata.aoi_selection` to `"within"` alongside capture mode and
+declare `derivatives: true` in the usage request; the source's declared derivatives permission
+must be unrestricted. The complete feed is validated before selection, so invalid or non-point
+features outside the AOI are rejected rather than hidden. Points on the bounding-box boundary
+are included; positions are not clipped or changed. The derived FeatureCollection omits the
+original top-level metadata and bbox, retained in the captured input instead. Selection records
+its version, AOI and input, selected and excluded counts. An empty selection is rejected by QA.
+Reopening replays selection from the captured input and checks those fields, the transformation,
+policy, source snapshot and output checksum. Project and coverage bounds may cross the antimeridian
+by setting west greater than east. Both representations of the ±180° seam are accepted for points.
+Explicitly split MultiPoint, MultiLineString, MultiPolygon and GeometryCollection components are
+checked individually against the AOI and preserved unchanged. By default an individual line or
+polygon whose planar bounds span the seam is rejected rather than silently reinterpreted or split;
+the explicit local-source option below is separate. Offline projects and projects prohibiting external services reject
+the network connector; approval-required projects also require the explicit network API or CLI flag.
+The retrieved URL, retrieval time and input hash are recorded and checked on reopening.
+
+Multipart antimeridian Windows verification: 959 offline tests passed with 11 skips (two live
+opt-ins, three optional-Rust tests and six symlink restrictions); 34 targeted tests passed with
+the Rust extension enabled. Rust unit tests (2), Clippy, Rust formatting, strict mypy, Ruff and
+`git diff --check` passed. A separate live USGS capture/reopen passed with 115 features. At that
+checkpoint, uncut seam-spanning geometries and cross-seam topology were unsupported; the later
+opt-in below covers a limited subset. Phase 5 and Linux verification remain open.
+
+An explicit local-source `antimeridian_mode: "shortest-path/v1"` supports a narrower uncut 2D
+LineString/Polygon path: it interprets short longitude edges in an unwrapped plane, verifies and
+splits a simple geometry into two valid parts, and records the original bytes and versioned
+transformation for replay. The usage request must declare derivatives and the source must permit
+them. This interpretation is opt-in and is not geodesic. Ambiguous 180-degree edges, 3D,
+seam-crossing holes, multipart inputs, multiple/complex cuts, input seam vertices in a crossing
+geometry and input bounding-box members are rejected. It does not establish spherical topology or
+the validity of arbitrary polygons; GEOS changes may affect replay. Input byte, feature and position
+limits apply. Broader uncut geometry support and Phase 5 remain open.
+
+The separately opted-in `shortest-path/v2` mode supports multiple cuts, seam-crossing polygon
+holes, 3D lines and coplanar 3D polygons. It checks planar split coverage and validity, and
+interpolates seam elevations only where original edges give consistent values. V1 artifacts keep
+their existing replay implementation. Ambiguous elevation, non-coplanar 3D polygons, 180-degree
+edges, input seam vertices in crossing geometry, multipart inputs and bounding-box members fail
+closed. Per-feature positions, crossings, components and total interpolation work are bounded.
+The operation is not geodesic and does not prove spherical topology or general 3D surface validity.
+
+The separate `shortest-path/v3` opt-in extends this processing to MultiPoint, MultiLineString,
+MultiPolygon and nested GeometryCollection inputs. V2 handles each component using shared input
+and 3D work budgets; v3 bounds total components and output parts, validates the assembled output,
+and records changed feature and component counts for replay. V1/v2 replay stays separate.
+This does not resolve ambiguous 180-degree edges, crossing geometries with input seam vertices,
+bounding-box members, non-coplanar 3D polygons or spherical-topology validation.
+
+V3 Windows verification: the full offline suite passed 1,002 tests with 13 skips (two live
+opt-ins, five optional-Rust tests and six symlink restrictions); 57 focused tests passed with
+the Rust extension enabled. Rust unit tests (2), Clippy, Rust formatting, strict mypy, Ruff and
+`git diff --check` passed. No live-provider or Linux run was made for this milestone. Phases
+1–6 remain incomplete under their broader roadmap acceptance criteria.
+
+V2 Windows verification: 990 offline tests passed with 12 skips (two live opt-ins, four
+optional-Rust tests and six symlink restrictions); 66 focused tests passed with the Rust
+extension enabled. Rust unit tests (2), Clippy, Rust formatting, strict mypy, Ruff and
+`git diff --check` passed. No live provider or Linux run was made for this milestone. Phases
+1–6 remain incomplete under their broader roadmap acceptance criteria.
+
+Shortest-path normalization Windows verification: 972 offline tests passed with 11 skips (two
+live opt-ins, three optional-Rust tests and six symlink restrictions); 47 targeted tests passed
+with the Rust extension enabled. Rust unit tests (2), Clippy, Rust formatting, strict mypy, Ruff
+and `git diff --check` passed. A separate live USGS capture/reopen passed with 114 features.
+Linux, arbitrary uncut geometries and spherical topology remain unverified.
+
+Antimeridian and live-smoke Windows verification: 949 offline tests passed with 11 skips (two live
+opt-ins, three optional-Rust tests and six symlink restrictions); 33 targeted tests passed with
+the Rust extension enabled. Rust unit tests (2), Clippy, Rust formatting, strict mypy, Ruff and
+`git diff --check` passed. The separate USGS live capture/reopen test passed with 115 features.
+Linux, sustained provider reliability, additional provider-specific terms and seam-spanning
+non-point geometry remain unverified. Phases 1, 3, 4 and 5 remain partial.
+
+AOI-selection Windows verification: the full offline suite passed 939 with 10 skips (one live
+opt-in, three optional-Rust tests and six symlink restrictions); 15 AOI/native-engine tests passed
+with the Rust extension enabled. Rust unit tests (2), Clippy, Rust formatting, strict mypy, Ruff
+and `git diff --check` passed. An independent rerun of the guarded-fetch tests passed 85 tests;
+the earlier interrupted full run's uncaptured failures remain unexplained rather than resolved.
+Filesystem publication and processing remain subject to the existing cooperative-deadline and
+filesystem limitations. Offline tests use fixtures. One live test on 2026-12-20 captured and
+reopened the USGS 4.5+ weekly feed with 115 features; it does not establish continuing availability,
+scientific accuracy or rights for all contributing sources. USGS describes its [GeoJSON summary feed](https://earthquake.usgs.gov/earthquakes/feed/v1.0/geojson.php)
+and [copyright and credit policy](https://www.usgs.gov/information-policies-and-instructions/copyrights-and-credits);
+the connector does not infer permission from either page or from service availability.
+
+Capture-mode Windows verification: focused USGS/local tests passed 46 with two skips; all 23 USGS
+tests also passed with the optional Rust extension enabled. A full stop-on-first-failure rerun
+passed 927 with 9 skips (one live opt-in, two optional Rust tests and six symlink restrictions).
+An earlier full run displayed failures but was interrupted before their tracebacks were captured;
+their cause is unverified. No live USGS request or Linux run was made.
+
+Windows offline verification after this connector: its focused tests passed 11; the complete
+suite passed 915 with 9 skips (one live-provider opt-in, two optional Rust-extension tests and
+six symlink permission restrictions). Strict mypy, Ruff lint and formatting, and `git diff --check`
+passed. The USGS response was simulated; this does not verify a live service or Linux.
 
 Publication tests that intentionally leave corrupt records use test-scoped registries. Ordinary
 publication and independent-process tests continue to share the configured registry. Baseline
@@ -46,10 +195,33 @@ Strict mypy checked 72 source files; Ruff lint and formatting passed.
 
 ## Offline acquisition prototype (partially verified)
 
+### Project-local GeoJSON connector
+
+The built-in `local-geojson/1` connector ingests a UTF-8 GeoJSON FeatureCollection already
+inside the project. Register a source with `connector: "local-geojson"`, `formats: ["geojson"]`,
+`crs: "EPSG:4326"`, a WGS84 `coverage_bbox`, `location: "project:inputs/data.geojson"`,
+`metadata: {"sha256": "<64 lowercase hex digits>"}`, and explicit licence and usage terms.
+Associate the registered source to create its immutable project snapshot. The connector checks
+policy and coverage before opening the source; it rejects missing, linked, non-regular, oversized,
+changed or malformed input. It reads at most the requested byte limit and checks cancellation
+and elapsed time between reads. Blocking filesystem calls and JSON/GEOS processing do not have
+a hard deadline. Project paths are not a sandbox against a hostile process replacing path
+components concurrently. No network provider is invoked.
+
+`geoproduct connectors` lists built-in connector declarations. `geoproduct acquire PROJECT_ID
+REQUEST.json --usage '{"attribution_provided":true}'` executes a request containing the project
+and source IDs, snapshot digest, `connector_id: "local-geojson"`, deadline and byte limits.
+The result includes a status, artifact ID or structured error code. The resulting v3 artifact
+contains the input SHA-256, source snapshot, declared licence decision, WGS84 output, per-check
+QA and output checksum. Point, line and polygon inputs must be contained by the project AOI;
+the connector does not clip, repair, reproject or infer CRS. Existing snapshot, operation,
+publication and recovery facilities are reused. Source availability is checked when the
+connector runs; no live service availability or real-world data accuracy has been verified.
+
 The Python APIs `snapshot_source` and `read_snapshot` resolve a source against
 the registry and preserve content-addressed snapshot versions. `acquire_offline` evaluates
-declared licence policy before invoking a built-in synthetic point fixture; it writes a single
-exclusive artifact bundle containing GeoJSON, QA and provenance. `read_artifact` verifies
+declared licence policy before invoking the synthetic or project-local connector; it writes a single
+artifact bundle containing GeoJSON, QA and provenance. `read_artifact` verifies
 the checksum, source snapshot and key provenance fields, and repeats QA before returning a
 validated artifact. Hashes detect accidental modification, not authenticity. The fixture is
 synthetic, not an authoritative dataset. No live provider, renderer or legal interpretation
@@ -64,14 +236,79 @@ unsupported and temporal prose requires review. `execute_offline` returns struct
 Cancellation and deadlines are cooperative checks around a bounded in-memory fixture, not
 hard limits on blocking filesystem calls. Temporal restrictions, richer coverage and CRS checks,
 structured failure persistence, and complete
-provenance and lifecycle coverage remain open. Output is limited to WGS84 GeoJSON and the
-fixture's point geometry. Artifacts use exclusive hard-link installation and require a local
-filesystem supporting it; multi-file atomicity and power-loss durability are not claimed.
+provenance and lifecycle coverage remain open. Output is limited to WGS84 GeoJSON; the fixture
+produces points and the local connector also accepts validated lines and polygons. Artifacts use the existing journaled publication mechanism on a local
+filesystem; multi-file atomicity and power-loss durability are not claimed.
 Project paths reject traversal and existing symlinks but do not defend against a hostile process
 changing directories between checks and use.
+Acquisition records persist lifecycle transitions, with recovery described below. Provenance binds
+the artifact to a digest of the project specification
+and is checked on read. Existing prototype bundles lacking these required fields cannot be
+read by this version. QA supports coordinate validation for
+EPSG:4326 and EPSG:3857 and exposes a point transformation from 3857 to WGS84. Acquisition
+was initially limited to the WGS84 synthetic fixture. `geoproduct artifact PROJECT_ID ARTIFACT_ID`
+inspects a bundle and its QA/provenance. QA coverage, projected acquisition, crash recovery,
+temporal query support, and complete lifecycle diagnostics remain incomplete.
 The connector requires an explicitly registered `offline-fixture` synthetic source and refuses
 temporal conditions rather than guessing their meaning. Offline QA tests use synthetic points
 near Delhi, London and Sydney (EPSG:4326); they are not real observations.
+
+Artifact compatibility supports complete v1 and v2 contracts and the current v3 contract. A v1 bundle lacking
+the lifecycle state or project specification digest is explicitly rejected with
+`insufficient_legacy_evidence`; an unknown artifact version reports
+`unsupported_artifact_version`. Inspection does not rewrite the original bundle. A verified
+v1 or v2 artifact can be reassessed with `artifact-migrate PROJECT_ID ARTIFACT_ID` into a
+separate content-addressed representation, preserving the original bytes. Its QA timestamp is
+the reassessment time, not the historical acquisition time. `artifact-migration PROJECT_ID DIGEST`
+inspects this representation; repeated migration recovers pending publication and reuses it.
+Artifacts missing required historical evidence are rejected instead of having evidence invented. Other
+corruption and unsupported nested contracts remain errors.
+Artifact reopening also rechecks the recorded area, temporal query, output limit, connector,
+source format, CRS and declared coverage against the current project and source snapshot. This
+detects inconsistencies; the unkeyed hashes do not authenticate a bundle against deliberate edits.
+
+## Acquisition lifecycle (partial)
+
+Each new v3 artifact references a versioned operation record under
+`metadata/acquisition-operations`. Transitions are `requested`, `acquiring`, `prepared`,
+`published`, and `validated` or `rejected`. An interrupted operation can move through
+`recovery_required` to a verified terminal state or `abandoned`. Each record contains the
+project, request and artifact identifiers, transition history and the complete bundle digest.
+Operations use the existing destination lock and journaled publication coordinator. A v2
+artifact is returned by the public reader only when its record and bundle agree. Legacy v1
+artifacts have no operation record and remain subject to the earlier validation rules. Reads
+of v2/v3 artifacts take the operation lock and fail closed while acquisition journal receipts are
+present; explicit recovery resolves the publication before the record is trusted.
+
+`geoproduct acquisition-operations PROJECT_ID` lists records;
+`acquisition-operation PROJECT_ID OPERATION_ID` inspects one without recovery; and
+`acquisition-recover PROJECT_ID OPERATION_ID` explicitly runs publication recovery then
+checks the operation and artifact. If a pending receipt prevents inspection,
+`acquisition-recover-publication PROJECT_ID` explicitly recovers journals and lists records.
+An absent published artifact is abandoned; a present one
+must match the recorded digest and pass the current artifact and provenance checks. Ambiguous
+evidence is retained. Recovery is serialized per operation and repeated calls on a terminal
+record are supported. The shared publication registry and local filesystem assumptions still
+apply. This is not a power-loss durability guarantee or protection against a hostile process
+modifying the same project. A request lock serializes matching request IDs; completed requests
+with identical request and usage digests return the existing verified artifact, while conflicting
+requests fail even if the earlier attempt was abandoned. Identical abandoned requests may be retried. Discovery of an initial record
+interrupted before its publication requires the shared publication registry to be recovered.
+Operation records do not authenticate their contents.
+Malformed operation records now produce the `invalid_operation_record` CLI error code.
+Independent-process tests cover matching and conflicting requests, including interruption of
+the first process while a second attempts acquisition, recovery and retry.
+
+Current v3 artifacts contain `geoproduct-acquisition-qa/v2` checks and
+`geoproduct-acquisition-provenance/v2` evidence. QA records stable check IDs, categories,
+outcomes, severity, timestamp, affected IDs and applicable measurements. The current checks
+cover structure, WGS84 geometry, identifiers, duplicate geometry, AOI bounds, declared source
+coverage, unsupported temporal conditions and source/policy consistency. They do not establish
+real-world accuracy, complete geographic coverage or licensing interpretation. The provenance
+records request, project, snapshot, source metadata, policy, connector, output digest, CRS,
+processing parameters and a digest of QA. The offline synthetic fixture has no input file, so
+its input checksum is null; source CRS may be undeclared. Reads recompute the checks and compare
+the evidence. Unkeyed hashes detect inconsistencies but do not authenticate data.
 
 CLI example: `geoproduct project draft --name "Facilities" --description "Map clinics"`
 prints a JSON draft. Save it to a UTF-8 file, run `geoproduct project questions draft.json`,

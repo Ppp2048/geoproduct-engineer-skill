@@ -13,6 +13,8 @@ from geoproduct.source_registry import SourceRecord
 
 
 class ConnectorInfo(Contract):
+    """Connector capabilities; category ``*`` means any declared source category."""
+
     connector_id: ShortText
     version: ShortText
     categories: list[ShortText] = Field(min_length=1)
@@ -53,7 +55,9 @@ class ExecutionRequest(Contract):
     project_id: ShortText
     source_id: ShortText
     snapshot_digest: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-    connector_id: Literal["offline-fixture"] = "offline-fixture"
+    connector_id: Literal["offline-fixture", "local-geojson", "usgs-earthquake-feed"] = (
+        "offline-fixture"
+    )
     connector_version: Literal["1"] = "1"
     output_format: Literal["geojson"] = "geojson"
     deadline_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False, le=60)]

@@ -1,5 +1,100 @@
 # Architecture
 
+## Optional Rust inspection slice
+
+The optional `rust/geoproduct-engine` crate provides a PyO3 extension and an independent
+Rust function for GeoJSON feature and position counts and WGS84 coordinate bounds. Python's
+`geoproduct.geo.engine.inspect_geojson_rust` accepts a size-limited JSON string and returns a
+typed summary, propagating invalid input as `ValueError`. Rust owns its parsed JSON and returns
+small scalar results; this interface copies and parses text and is not an Arrow streaming path.
+It checks coordinate structure and ranges, not polygon topology, source policy or provenance.
+Existing Python/GEOS validation remains authoritative. After QA succeeds, acquisition uses
+the Rust inspector when installed and compares its counts and bounds with a Python summary;
+disagreement prevents publication. Without the extension the Python summary is used. New v3
+artifact evidence records the selected path and summary, which reopening verifies without the
+extension. Earlier v3 artifacts without this evidence remain supported. The recorded engine is
+an operational declaration, not cryptographic proof that native code ran. Both paths traverse
+the data, and no performance benefit is claimed. This synchronous inspection cannot interrupt
+a native call; acquisition checks cancellation and deadlines before and after it.
+
+Build with `cargo build --manifest-path rust/geoproduct-engine/Cargo.toml --offline` if
+dependencies are cached; install the resulting library under Python's extension module name
+`geoproduct_engine` using a suitable packaging workflow. On Windows for local development the
+DLL may be copied as `geoproduct_engine.pyd` into a directory on `PYTHONPATH`. Run `cargo test`,
+`cargo clippy` and `cargo fmt --check` with that manifest. The offline point benchmark in
+`rust/geoproduct-engine/benchmark.py` requires the extension and compares summaries; its
+Python allocation metric excludes native Rust allocations. Packaging wheels, Linux verification,
+topological parity, streaming and end-to-end acceleration remain unverified.
+
+## Project acquisition addition
+
+The project acquisition APIs include a built-in `local-geojson/1` connector for user-provided,
+snapshot-pinned project files. The source registry supplies declared terms, coverage, CRS,
+project-relative location and input digest. Policy checks precede file reading; validated WGS84
+GeoJSON and its source, input digest and QA evidence use the existing acquisition operation and
+journaled publication path. The synthetic connector remains available for deterministic tests.
+This adapter makes no network calls and has cooperative cancellation; blocking filesystem and
+geometry operations do not have hard deadlines. See
+[`implementation-status.md`](implementation/implementation-status.md) for usage and limits.
+
+Source records with temporal-coverage prose or structured coverage start/end dates require
+review before acquisition. The current connectors do not establish a feature-level temporal
+contract, so they do not interpret those dates as authorization or as a supported query. Artifact
+reopening and migration recheck the same boundary. Existing artifacts tied to such dated source
+snapshots may therefore require review rather than reopening under the current contract.
+
+The opt-in `usgs-earthquake-feed/1` adapter uses the guarded fetcher for a registered USGS
+summary feed. Policy and coverage checks run before network access; existing QA and journaled
+publication remain authoritative. Pinned mode requires a pre-registered digest; explicit capture
+mode records the exact response bytes and their hash in the single published artifact. Reopening
+rechecks the bytes, decoded data, policy and QA. This does not make the feed itself immutable or
+ensure the project AOI covers its contents. Unkeyed hashes do not authenticate provider data.
+
+Captured USGS point feeds may opt into `aoi_selection: "within"` in source metadata. After
+validating the complete input, the acquisition path retains unmodified points inside or on the
+project bounding box, then validates the derived collection. The original feed remains in the
+artifact. The derived collection intentionally omits source-level `bbox` and metadata, which
+still describe the original feed; they remain available in the captured input. The transformation,
+AOI and feature counts are recorded and replayed on reopening. An explicit derivatives request
+and an unrestricted declared derivatives permission are required before network access.
+WGS84 project and coverage boxes may cross the antimeridian by setting west greater than east.
+Point selection and source-coverage checks handle both sides and the ±180° seam. QA checks each
+component of explicitly split multipart geometries independently, without changing their coordinates.
+By default an individual line or polygon whose planar bounds span the seam is rejected rather
+than being implicitly reinterpreted or split; the explicit local-source option below is separate.
+An offline project or one that prohibits external
+services cannot use the network connector; `approval_required` still needs explicit network opt-in.
+The project schema remains v1, but older releases reject wrapped v1 boxes; exchange such projects
+only with consumers that support the expanded bounding-box semantics.
+
+For project-local GeoJSON, source metadata may explicitly set
+`antimeridian_mode: "shortest-path/v1"`. With an allowed derivatives declaration, simple 2D
+LineString and Polygon features can be split at the seam after interpreting each edge as the
+shorter longitude path in an unwrapped plane. This is not a geodesic interpretation. The exact
+original bytes, input hash, transformation version and changed-feature count are stored and the
+transformation is replayed on artifact reopening. Unsupported or ambiguous cases fail closed.
+The mode rejects 180-degree edges, input seam vertices in a crossing geometry, multi-crossing
+lines, complex splits, seam-crossing holes, 3D data, multipart inputs and bounding-box members.
+It checks the unwrapped geometry and split using GEOS; it does not establish global spherical
+topology. GEOS-version differences may prevent later replay. Input and output byte limits and
+position/feature limits apply; local processing remains cooperatively cancellable.
+
+`antimeridian_mode: "shortest-path/v2"` is a separate opt-in and retains v1 replay behavior.
+It permits bounded multiple cuts, seam-crossing holes, 3D lines and coplanar 3D polygons. New
+seam elevations are interpolated along original edges; ambiguous elevations and non-coplanar
+3D polygons are rejected. GEOS checks planar split coverage and validity, not spherical topology.
+The mode limits crossings, parts, per-feature positions and 3D interpolation work, and still
+rejects 180-degree edges, input seam vertices in crossing geometries, multipart inputs and
+bounding-box members. Exact source bytes, mode, transformation and policy remain replayable.
+
+`antimeridian_mode: "shortest-path/v3"` adds MultiPoint, MultiLineString, MultiPolygon and
+nested GeometryCollection inputs. Each atomic component follows v2's interpretation and is
+validated; resulting multipart components are checked as a whole without merging or silently
+dropping them. Position and 3D interpolation budgets are shared across components, with explicit
+component and output-part limits. Provenance records changed feature and component counts, and
+reopening replays the same version. V1 and v2 retain their separate behavior. This remains planar,
+does not establish global spherical topology, and retains v2's ambiguity and bbox restrictions.
+
 Status: approved in Stage A (2026-11-21). Updated as built through Stage G (2026-11-22): sections 2 and 4 to 8 describe what exists now. Parts marked *planned* arrive in later stages. The reasoning behind each choice is in [research.md](research.md); decisions are logged in [decisions.md](decisions.md).
 
 ## 1. Components and responsibilities

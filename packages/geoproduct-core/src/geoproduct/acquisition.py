@@ -463,7 +463,8 @@ def _acquire_offline_impl(
     cancelled: Callable[[], bool] = lambda: False,
 ) -> Artifact:
     """Run an approved built-in connector under the acquisition lifecycle."""
-    start = time.monotonic()
+    # Windows Python 3.12 monotonic ticks can span an entire local read.
+    start = time.perf_counter()
     lifecycle = Lifecycle()
     spec = open_project(project)
     if spec.project_id != request.project_id:
@@ -559,7 +560,7 @@ def _acquire_offline_impl(
     def check() -> None:
         if cancelled():
             raise AcquisitionError("cancelled", "acquisition was cancelled")
-        if time.monotonic() - start >= request.deadline_seconds:
+        if time.perf_counter() - start >= request.deadline_seconds:
             raise AcquisitionError("timeout", "acquisition deadline elapsed")
 
     check()
@@ -581,7 +582,7 @@ def _acquire_offline_impl(
             raise AcquisitionError(exc.code, str(exc)) from exc
     elif isinstance(connector, USGSEarthquakeConnector):
         try:
-            remaining = request.deadline_seconds - (time.monotonic() - start)
+            remaining = request.deadline_seconds - (time.perf_counter() - start)
             check()
             data, input_checksum, retrieval, captured_input = connector.execute_with_capture(
                 snapshot.source, request.max_bytes, remaining, cancelled

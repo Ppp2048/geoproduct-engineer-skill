@@ -108,7 +108,7 @@ flowchart LR
   M --> C["Core library<br>geoproduct-core"]
   CLI["CLI / Python API"] --> C
   C --> E["Pipeline engine"]
-  C --> P["Providers<br>Nominatim · Overpass · files · fixtures<br>(Overture planned)"]
+  C --> P["Providers<br>Nominatim · Overpass · files · fixtures · Overture"]
   E --> R[("Workspace<br>sources · datasets · runs · cache")]
 ```
 
@@ -168,7 +168,7 @@ The PRD suggested three separate packages (`core`, `schemas`, `providers`). They
 | Distribution | Dependencies |
 |---|---|
 | Core | `pydantic`, `shapely`, `rapidfuzz`, `pyyaml`, `numpy`, `httpx2` and `httpcore2` (decision 33). `pyproj` only when a stage needs a projected CRS (decision 20). |
-| Core extras | `[gpkg]` adds `pyogrio`; `[overture]` adds `overturemaps` |
+| Core extras | `[gpkg]` adds `pyogrio`; `[overture]` adds DuckDB with packaged spatial and httpfs extensions |
 | MCP server | `geoproduct-core` (same version) and `mcp>=2.3,<3` |
 
 Python ≥ 3.12. CI runs on 3.12, 3.13 and 3.14, on Linux, Windows and macOS.
@@ -235,7 +235,7 @@ stages:
     input: scored
 ```
 
-The four runnable examples are in `examples/pipelines/`.
+The runnable examples are in `examples/pipelines/`.
 
 **Registry.** Each stage is a plain function registered with the `@stage` decorator, which declares:
 - a name and a version;
@@ -249,7 +249,7 @@ The function receives `(ctx, input, params)` and returns a `StageResult` with th
 
 | Group | Built | Planned |
 |---|---|---|
-| Collect | `collect.records` (agent-supplied), `collect.file` (CSV, GeoJSON, JSON), `collect.features`, `collect.buildings` (any provider with that capability) | GeoPackage in `collect.file` (extra); Overture through a provider (extra) |
+| Collect | `collect.records` (agent-supplied), `collect.file` (CSV, GeoJSON, JSON), `collect.features`, `collect.buildings` (any provider with that capability) | GeoPackage in `collect.file` (extra) |
 | Prepare | `combine.records`, `normalize.records`, `resolve.deduplicate`, `geocode.records` | |
 | Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` (area, length, perimeter) | Distance and buffer measures |
 | Quality | `quality.confidence` (per record), `validate.dataset` (dataset score and findings), `quality.gate` | |
@@ -298,7 +298,7 @@ cache/http/<provider>/       # cached provider responses
 **Entity resolution** (`resolve.deduplicate`):
 1. **Normalise names and addresses:** case, accents, punctuation, legal suffixes, common abbreviations, plus configurable alias lists.
 2. **Block** candidate pairs by spatial grid cell and name token, to avoid comparing every pair.
-3. **Score each pair** with RapidFuzz token similarity, distance and shared identifiers. Each identifier value is **site-level** (it names one physical establishment: the keys in `site_keys`, none by default, register codes added per dataset), **organisation-level** (shared by an organisation's sites: `organisation_keys`, default website, phone, email, brand:wikidata, operator:wikidata) or of **unknown meaning**. A `wikidata` item is classified item by item: site-level if listed in `wikidata_sites`, organisation-level if listed in `wikidata_organisations` or given by any record as its brand or operator, unknown otherwise. A site-level or unknown value found on records shown to be distinct sites (farther apart than the distance threshold, at different addresses, or with different site identifiers) is treated as organisation-level. Fields with several values are split and compared value by value. Phone numbers match only when every digit does, after dropping extensions; an international against a national form is unclear and neither confirms nor contradicts.
+3. **Score each pair** with RapidFuzz token similarity, distance and shared identifiers. Each identifier value is **site-level** (it names one physical establishment: the keys in `site_keys`, GERS by default, register codes added per dataset), **organisation-level** (shared by an organisation's sites: `organisation_keys`, default website, phone, email, brand:wikidata, operator:wikidata) or of **unknown meaning**. A `wikidata` item is classified item by item: site-level if listed in `wikidata_sites`, organisation-level if listed in `wikidata_organisations` or given by any record as its brand or operator, unknown otherwise. A site-level or unknown value found on records shown to be distinct sites (farther apart than the distance threshold, at different addresses, or with different site identifiers) is treated as organisation-level. Fields with several values are split and compared value by value. Phone numbers match only when every digit does, after dropping extensions; an international against a national form is unclear and neither confirms nor contradicts.
 4. **Decide each pair:** a duplicate only when site-level evidence (a shared site identifier, or a similar name at an agreeing street address with a house number) confirms it, the names fit, the two are within the distance threshold, and no site-level identifier, Wikidata item of unknown meaning or address differs. Organisation-level evidence never merges on its own, and a differing organisation-level value never blocks a merge: it is kept as a second value or a conflict. A shared Wikidata item of unknown meaning links records like organisation-level evidence. A look-alike that does not merge is a possible duplicate: both records stay, each marked in its `limitations` with the reason.
 5. **Group** so that every pair in a group is a duplicate, strongest link first; records are never chained together through a third.
 
@@ -344,7 +344,7 @@ The levels are: high ≥ 0.75, medium ≥ 0.5, low ≥ 0.25. A record without ge
   - `overpass`: features and building footprints. Structured tag filters are compiled to Overpass QL; raw QL is never accepted. Areas are a bbox (split at the antimeridian), a radius or a polygon; a polygon with more than 1,000 points is queried by its bbox and filtered locally. One query at a time. A response that reports a server-side error or timeout in its `remark` is refused rather than used as a partial answer (decision 36). One result more than the limit is requested, to detect truncation.
   - OpenStreetMap conversion (`providers/osm.py`): elements become records (`osm:node/…`, `osm:way/…`, `osm:relation/…`) or footprints (provider `osm`, decision 37). Ways and multipolygon relations become polygons; tags are kept as facts; licence ODbL-1.0, attribution "© OpenStreetMap contributors".
   - Local files are not a provider: `collect.file` and `create_dataset` read them.
-  - *Planned:* `overture`, as an extra, always limited to a bbox.
+  - `overture` uses a pinned release and WGS84 bbox. See [configuration](configuration.md#overture-maps).
 - **Configuration.** Environment variables only; see [configuration.md](configuration.md). Endpoint URLs may not carry credentials, queries or fragments, and the public instances are recognised by host (decision 40). No built-in provider needs a secret.
 
 ## 7. MCP server
@@ -454,7 +454,7 @@ The skill teaches an agent to research, build and check geographic datasets: how
 | Unit | Coordinates, CRS, geometry, normalisation, similarity, clustering, matching, confidence, stage contracts, errors, HTTP throttle, cache and retries, Overpass query building, OSM conversion, address checks for fetching |
 | Integration | Providers against service-shaped responses from a mock transport (no network); the run store and resume; exports; every MCP tool called directly; the server through the SDK's in-process client (schemas, errors, resources, prompts, cancellation) |
 | Skill | `tests/skill/`: the specification's frontmatter rules, links, banned names; tools, prompts, parameters, stages, checks and error codes named in the skill exist; its YAML examples compile; its scripts agree with the server. Behaviour is evaluated with the cases in `evals/`. |
-| End-to-end | The four example pipelines on the fictional sample town, through the CLI (`packages/geoproduct-core/tests/test_examples.py`) and through the MCP pipeline tools. `tests/e2e/` runs a whole research workflow through the MCP client, from registering sources to a reloaded export, against mock services, and checks the export against ground truth, the published schemas and the skill's `check_dataset.py`. |
+| End-to-end | Example pipelines on the fictional sample town, through the CLI (`packages/geoproduct-core/tests/test_examples.py`) and through the MCP pipeline tools. `tests/e2e/` runs a whole research workflow through the MCP client, from registering sources to a reloaded export, against mock services, and checks the export against ground truth, the published schemas and the skill's `check_dataset.py`. |
 | Reliability | Missing coordinates, invalid geometries, duplicates, conflicting sources, provider failures and 429 responses, partial Overpass answers, an interrupted run then resumed, a process killed mid-stage and resumed by another, a provider outage then resumed, cancellation, missing User-Agent, invalid specs, private addresses and redirects |
 | Live | `tests/live/`: geocoding, reverse geocoding, features and buildings against the public Nominatim and Overpass (four requests). Marked `live`; they run only with `GEOPRODUCT_LIVE_TESTS=1` and `GEOPRODUCT_USER_AGENT`, never in default CI. |
 

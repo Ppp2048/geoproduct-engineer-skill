@@ -52,6 +52,60 @@ Endpoint URLs must be `http` or `https` with a host, and carry no user name, pas
 
 `.env.example` in the repository root lists these variables. The server does not read `.env` files itself; set the variables in your MCP client's configuration or your shell.
 
+## Overture Maps
+
+Install the optional extra on a platform with matching DuckDB, spatial and httpfs
+wheels. In the repository, run the synthetic example from the workspace root.
+
+```sh
+uv sync --all-packages --extra overture
+uv run geoproduct run examples/pipelines/overture-osm-crosscheck.yaml
+```
+
+The bundled `sample-town-v1` release and `fixture` records use synthetic CC0 data.
+No network configuration is required. To use actual data, replace **all three**
+example parameters together. Set `release` to a published `YYYY-MM-DD.N` version,
+`osm_provider` to `overpass`, and `area` to a WGS84 bbox for your study area.
+Check that the class filters are equivalent before comparing categories.
+
+The operator sets `GEOPRODUCT_OVERTURE_CATALOG` to a JSON object. Review
+[Overture's terms for each theme](https://docs.overturemaps.org/attribution/) and
+the contributor notices for the selected release before configuring it. The following
+illustrates the structure with an intentionally empty allowlist.
+
+```json
+{"release":"2026-01-01.0","directory":"./.geoproduct/overture","themes":{}}
+```
+
+* Replace the illustrative release. Add an entry under `themes` for each approved
+  theme with the two strings `licence` and `attribution`. Use `ODbL-1.0` for buildings,
+  transportation and divisions. Include the required supplier credits and notices.
+  Places can include multiple licences. Record all applicable terms for that release.
+  The operator must verify actual rights, suitability and compatibility. The catalogue
+  is a declaration. No source data or credentials belong in it.
+* For an immutable local mirror, place files under
+  `<directory>/<release>/theme=<theme>/type=<type>/*.parquet` within the workspace
+  or an allowed directory. Relative paths start at the process working directory.
+  Use the partition pairs `places/place`, `buildings/building`,
+  `transportation/segment` and `divisions/division_area`.
+* For public S3 access, remove `directory`, set `"network":true` and provide
+  `GEOPRODUCT_USER_AGENT`. Only the provider's fixed public Overture bucket is used.
+  The MCP run requires confirmation. The CLI uses the operator's prior approval.
+  Each remote scan counts as one logical provider request. DuckDB performs multiple
+  HTTP requests, whose count, total transfer and overall wall time are unbounded
+  by the result limit. The shared throttle serializes remote scans within the process.
+  Eligible results use the workspace cache and configured TTL. A stage checkpoint
+  can outlive cache entries. Start a fresh run after changing catalogue terms or files.
+
+The reader accepts GeoParquet 1.0 or 1.1 with planar WKB, a `geometry` column in
+longitude/latitude CRS84, and Overture's `bbox` index. It trusts index bounds and
+tests actual intersections including boundary contacts. Use explicitly split shapes
+at the antimeridian. Query bounds can wrap. Returned geometries remain whole.
+The `category` filter uses primary taxonomy, legacy primary category, basic category,
+class or subtype in order. See [the places guide](https://docs.overturemaps.org/guides/places/).
+Source confidence is preserved as `overture_confidence` separately from the engine
+score. Use `site_keys: []` to disable the default `gers` identifier rule.
+
 ## Client configuration
 
 Most clients take a JSON block like the one below (Claude Desktop's `claude_desktop_config.json`, Cursor's `.cursor/mcp.json`, and others use the same `mcpServers` shape). Replace the paths and the contact address with your own.
@@ -113,7 +167,7 @@ The skill tells the agent how to research, match and validate; the MCP server (a
 | Access | Limits |
 |---|---|
 | Files | Reads and writes inside the workspace; reads from and exports to `GEOPRODUCT_ALLOWED_DIRS` and `--allow` folders. Path traversal and links pointing outside are refused. |
-| Provider endpoints | Only the configured Nominatim and Overpass URLs, through the throttle and cache. |
+| Provider endpoints | Configured Nominatim and Overpass endpoints and opt-in Overture public S3 scans. |
 | `fetch_source_data` | `http` and `https` URLs on public addresses only: private, loopback, link-local and other special addresses are refused at connection time, after DNS resolution and on every redirect, as are IPv6 addresses that carry one (IPv4-mapped, NAT64 `64:ff9b::/96`, IPv4-compatible). It honours `robots.txt`, accepts HTML, text, CSV, JSON, GeoJSON, XML and PDF (evidence excerpts can be checked against all of them except PDF, whose text is not extracted), and stops at 20 MB, 30 seconds and 5 redirects. |
 | Large workloads | A pipeline estimated at more than 25 external requests, or with no upper bound, needs `confirm: true` (see `run_geo_pipeline`), and so does `geocode_records` on more than 25 records with an online geocoder. |
 

@@ -1,5 +1,6 @@
 """Pipeline tools: checking a spec, background runs, confirmation, resume and cancel."""
 
+import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,31 @@ def test_checking_a_spec_records_a_pending_run_with_its_plan(state: ServerState)
         "threshold": 25,
         "stages": [],
     }
+
+
+def test_overture_range_scans_need_confirmation(workspace: Workspace) -> None:
+    release = "2026-01-01.0"
+    env = {
+        **AGENT,
+        "GEOPRODUCT_OVERTURE_CATALOG": json.dumps(
+            {
+                "release": release,
+                "network": True,
+                "themes": {"places": {"licence": "CC0-1.0", "attribution": "Synthetic test"}},
+            }
+        ),
+    }
+    state = ServerState(workspace, env=env)
+    path = str(REPO_ROOT / "examples/pipelines/overture-osm-crosscheck.yaml")
+    offline = out(pipelines.create_geo_pipeline(state, spec_path=path))
+    assert not offline["estimate"]["needs_confirmation"]
+    live = out(pipelines.create_geo_pipeline(state, spec_path=path, params={"release": release}))
+    assert live["estimate"]["unbounded"] == ["places", "buildings"]
+    assert live["estimate"]["needs_confirmation"]
+    if state.providers.get("overture").info.configured:
+        with pytest.raises(GeoProductError) as exc:
+            pipelines.run_geo_pipeline(state, run_id=live["run_id"])
+        assert exc.value.code == ErrorCode.confirmation_required
 
 
 def test_a_run_finishes_in_the_background_and_its_outputs_are_datasets(

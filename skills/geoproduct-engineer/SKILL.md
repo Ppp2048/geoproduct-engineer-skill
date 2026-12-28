@@ -38,6 +38,10 @@ Check once, at the start, and tell the user in one line which mode you are in.
 
 In MCP mode, read `geoproduct://providers` before relying on live data. `nominatim` and `overpass` with `configured: false` mean `GEOPRODUCT_USER_AGENT` is not set: tell the user (it is one environment variable in their MCP client configuration) and carry on with what works, such as user files and the sources you find yourself. The `fixture` provider is a synthetic town for trying things out, never for real answers. Read `geoproduct://stages` when you write a pipeline. Skip resources you don't need.
 
+For Overture Maps use the [collection stages](references/pipeline-spec.md) with an
+explicit release, approved theme and bbox. Check [provider terms](references/providers-and-licensing.md)
+before collection. The bundled `sample-town-v1` release is synthetic.
+
 ## The loop
 
 Work through these steps in order. Small requests pass through several of them quickly, but none is skipped silently.

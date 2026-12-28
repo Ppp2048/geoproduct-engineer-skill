@@ -48,11 +48,11 @@ Kinds: `records`, `buildings`, `report`, `files`. A parameter in **bold** is req
 |---|---|---|
 | `collect.records` | – → records | **`records`**, `sources`, `evidence`. Records you researched, with their sources and evidence. |
 | `collect.file` | – → records | **`path`**, `format` [auto], `title`, `licence`, `category`, `columns`, `max_bytes` [50 MB], `max_rows` [100000] |
-| `collect.features` | – → records | **`provider`**, **`area`**, **`tags`**, `limit` [1000], `allow_truncated` [false] |
-| `collect.buildings` | – → buildings | **`provider`**, **`area`**, `limit` [10000], `allow_truncated` [false] |
+| `collect.features` | – → records | **`provider`**, **`area`**, **`tags`**, `release` and `theme` for Overture, `limit` [1000], `allow_truncated` [false] |
+| `collect.buildings` | – → buildings | **`provider`**, **`area`**, `release` and `theme` for Overture, `limit` [10000], `allow_truncated` [false] |
 | `combine.records` | records → records | **`add`**: a list of `{stage: id}`. A repeated record id is rejected. |
 | `normalize.records` | records → records | `categories`, `aliases`, `coordinate_decimals` [7] |
-| `resolve.deduplicate` | records → records | `name_threshold` [0.88], `max_distance_m` [150], `site_keys` [none], `organisation_keys` [website, phone, email, brand:wikidata, operator:wikidata], `wikidata_sites`, `wikidata_organisations` (Wikidata items classified as one establishment or an organisation), `id_keys` (older single list), `same_category` [true] |
+| `resolve.deduplicate` | records → records | `name_threshold` [0.88], `max_distance_m` [150], `site_keys` [gers], `organisation_keys` [website, phone, email, brand:wikidata, operator:wikidata], `wikidata_sites`, `wikidata_organisations` (Wikidata items classified as one establishment or an organisation), `id_keys` (older single list), `same_category` [true] |
 | `geocode.records` | records → records | **`provider`**, `country_codes`, `bias` (an area), `min_score` [0.6], `ambiguity_margin` [0.05], `use_names` [true], `overwrite` [false] |
 | `match.buildings` | records → records | **`buildings`** (`{stage: id}`), `max_distance_m` [30], `min_radius_m` [5], `name_threshold` [0.85], `ambiguity_margin` [0.1], `max_candidates` [5], `assign_geometry` [none] |
 | `enrich.nearby` | records → records | **`reference`** (`{stage: id}`), **`name`** (the attribute to add), `radius_m` [500], `categories`, `max_ids` [10] |
@@ -68,6 +68,14 @@ Kinds: `records`, `buildings`, `report`, `files`. A parameter in **bold** is req
 Validation rules in `validate.dataset` take the form `{name, kind: near | within | not_within, reference: {stage: id}, max_distance_m (near only), categories, reference_categories, severity: error | warning}`.
 
 Export stages are never retried automatically. They write into the run folder, and `copy_to` must be inside the workspace or an allowed folder.
+
+**Overture collection.** Set `provider: overture`, `release` and `area.bbox` in WGS84.
+Choose `theme` from places (feature default), buildings (required for footprints),
+transportation or divisions. Their types are place, building, segment and division_area.
+Filter on `type`, `id`, `name`, `category`, `class`, `subtype` or `subclass`.
+For example, `tags: {type: segment}` selects transportation segments. Null matches
+any present value. Filtering uses complete intersecting features, including contacts.
+For provider setup and terms see [providers and licensing](providers-and-licensing.md).
 
 ## Patterns
 
@@ -113,4 +121,6 @@ stages:
 
 **A file from outside the workspace:** pass its folder with `--allow` (CLI), set `GEOPRODUCT_ALLOWED_DIRS` (server), or copy the file into the workspace.
 
-The repository's `examples/pipelines/` has four complete specs: `hospitals.yaml`, `commercial-buildings.yaml`, `transport.yaml` and `csv-enrich.yaml`.
+The repository's `examples/pipelines/` includes `hospitals.yaml`, `commercial-buildings.yaml`,
+`transport.yaml`, `csv-enrich.yaml` and `overture-osm-crosscheck.yaml`. The cross-check
+requires the optional Overture extra and runs on synthetic data by default.

@@ -8,6 +8,10 @@ The first release, planned as `0.1.0`.
 
 ### Added
 
+- Optional Overture Maps provider for pinned GeoParquet releases, local mirrors and
+  synthetic Sample Town. Both collection stages retain per-theme credits. Deduplication
+  now recognizes GERS site identifiers by default. Set `site_keys: []` to disable them.
+
 - **Data contracts.** `geoproduct/v1` covers records, sources, evidence, building matches, confidence, datasets, pipeline specs, runs and errors. They are published as JSON Schemas in `schemas/v1/`.
 - **Pipeline engine.**
   - Declarative YAML or JSON specs built from 18 registered stages.

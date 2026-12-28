@@ -114,8 +114,8 @@ establishment or the company, brand or chain behind it."""
 BRAND_KEYS = ("brand:wikidata", "operator:wikidata")
 """Keys whose values are the Wikidata items of a brand or an operator: organisations."""
 CONTACT_KEYS = ("website", "phone", "email")
-SITE_KEYS: tuple[str, ...] = ()
-"""Identifiers that name one physical establishment, by default: none. Register and
+SITE_KEYS: tuple[str, ...] = ("gers",)
+"""Identifiers that name one physical establishment, by default GERS. Register and
 facility codes are named per dataset."""
 ORGANISATION_KEYS = (*CONTACT_KEYS, *BRAND_KEYS)
 """Identifiers an organisation shares across its sites, by default."""

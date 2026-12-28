@@ -441,7 +441,7 @@ def _records(server: MCPServer, state: ServerState) -> None:
             list[str] | None,
             Field(
                 description="Identifiers that name one physical site, such as a register "
-                "code (default: none; wikidata cannot be one). A shared value can merge "
+                "code. Defaults to gers. Excludes wikidata. A shared value can merge "
                 "records."
             ),
         ] = None,

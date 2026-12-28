@@ -133,7 +133,11 @@ def estimate(
         if not info.network:
             continue
         uses = planned.definition.name
-        if uses in ONE_REQUEST_STAGES:
+        if name == "overture":
+            if getattr(planned.params, "release", None) == "sample-town-v1":
+                continue
+            calls, limit, note = None, None, "Overture release scan uses multiple range requests"
+        elif uses in ONE_REQUEST_STAGES:
             calls, limit, note = 1, None, "one query for the whole area"
         elif uses == "geocode.records":
             calls, limit = None, info.policy.max_batch

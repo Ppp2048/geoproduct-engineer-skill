@@ -62,8 +62,10 @@ class ProviderRegistry:
 def default_providers() -> ProviderRegistry:
     """The providers that work offline, with no configuration."""
     from geoproduct.providers.fixture import FixtureProvider
+    from geoproduct.providers.http import HttpSettings
+    from geoproduct.providers.overture import OvertureProvider
 
-    return ProviderRegistry([FixtureProvider()])
+    return ProviderRegistry([FixtureProvider(), OvertureProvider(HttpSettings(), {}, None)])
 
 
 def builtin_providers(
@@ -81,6 +83,7 @@ def builtin_providers(
     from geoproduct.providers import nominatim, overpass
     from geoproduct.providers.fixture import FixtureProvider
     from geoproduct.providers.http import HttpClient, HttpSettings, Throttle
+    from geoproduct.providers.overture import OvertureProvider
 
     env = os.environ if env is None else env
     settings = HttpSettings.from_env(env, workspace)
@@ -93,6 +96,7 @@ def builtin_providers(
     return ProviderRegistry(
         [
             FixtureProvider(),
+            OvertureProvider(settings, env, workspace),
             nominatim.NominatimProvider(
                 client,
                 endpoint=nominatim_url,

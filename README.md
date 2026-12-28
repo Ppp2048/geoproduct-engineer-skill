@@ -16,6 +16,12 @@
 
 </div>
 
+## Start with your geographic question
+
+> Use https://github.com/Ppp2048/geoproduct-engineer-skill to accomplish [my geographic objective]. Read the skill, inspect my environment and choose the smallest suitable workflow. Ask before installing, changing configuration or sending data externally. Execute and verify the result, cite the evidence and explain what remains uncertain.
+
+[Setup by client, offline demo and compatibility](docs/onboarding.md). A chat that cannot read repositories or run tools can still explain the method if you supply the skill.
+
 GeoProduct Engineer helps AI agents research, build, check and deliver geographic datasets in which every location and attribute can be traced to its evidence. It has three parts that work together or alone:
 
 For project direction and current engineering work, see the [canonical roadmap](docs/PROJECT_ROADMAP.md),

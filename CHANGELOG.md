@@ -8,6 +8,8 @@ The first release, planned as `0.1.0`.
 
 ### Added
 
+- [Host onboarding](docs/onboarding.md) with task routing, scoped configuration generation, offline demo and one-shot GeoJSON checks.
+
 - **Data contracts.** `geoproduct/v1` covers records, sources, evidence, building matches, confidence, datasets, pipeline specs, runs and errors. They are published as JSON Schemas in `schemas/v1/`.
 - **Pipeline engine.**
   - Declarative YAML or JSON specs built from 18 registered stages.

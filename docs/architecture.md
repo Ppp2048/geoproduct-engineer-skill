@@ -463,3 +463,12 @@ The skill teaches an agent to research, build and check geographic datasets: how
 - **HTTP client.** Decided in Stage B: `httpx2`, so the server has one HTTP stack (decision 11). Stage D also uses `httpcore2` directly, for the address check on fetching (decision 33).
 - **SDK details.** Checked in Stage D against `mcp` 2.3.0: tool annotations, output schemas (`Annotated[CallToolResult, Model]`), progress, and the in-process `Client` used by the tests all work as documented.
 - **Sample data.** Decided in Stage C: "Sample Town" is generated in code around 0.002°, 0.002° (open sea off the coast of Africa). It has 60 buildings, 15 points of interest, streets, a park and two districts. It is licensed CC0 and every result says "Not a real place".
+
+## Host boundary
+
+[Onboarding](onboarding.md) separates host interpretation from a deterministic
+planner. Diagnostics observe executable presence. The host supplies discovered
+tools and confirmed constraints. Only explicit subcommands sync a local environment,
+create a new project configuration, run a fixture or inspect a local file. The
+planner has no shell execution path for task text. Existing QA and project
+validation retain authority.

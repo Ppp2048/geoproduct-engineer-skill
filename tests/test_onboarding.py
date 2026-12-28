@@ -1,0 +1,112 @@
+"""Offline harness routing and host configuration boundaries."""
+
+import json
+import runpy
+import subprocess
+import sys
+import tomllib
+from pathlib import Path
+
+import pytest
+
+SCRIPT = Path(__file__).parents[1] / "tools/start.py"
+api = runpy.run_path(str(SCRIPT))
+
+
+@pytest.mark.parametrize(
+    ("task", "intent"),
+    [
+        ("Explain geocoding", "advice"),
+        ("validate GeoJSON", "validate"),
+        ("geocode five addresses", "geocode"),
+        ("generate buffers", "buffer"),
+        ("weekly inventory", "recurring"),
+        ("research hospitals nationwide", "research"),
+        ("something else", "clarify"),
+    ],
+)
+def test_route(task: str, intent: str) -> None:
+    plan = api["route"](task, {}, set())
+    assert plan["intent"] == intent
+    assert not plan["executed"]
+    if intent == "advice":
+        assert plan["components"] == ["skill"]
+        assert not plan["questions"]
+
+
+def test_constraints() -> None:
+    route = api["route"]
+    assert route("check file", {"input": "ds_abc"}, {"validate_dataset"})["questions"] == {}
+    assert route("check file", {"input": "a.geojson"}, set())["questions"].keys() == {"crs"}
+    assert route("offline geocode", {}, {"geocode"})["providers"] == []
+    with pytest.raises(ValueError, match="Conflicting"):
+        route("offline geocode", {"external_services": "allowed"}, set())
+    assert route("geocode addresses", {"input": "supplied"}, {"geocode"})["blockers"]
+
+
+def test_configs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    app = tmp_path / "server with spaces"
+    app.touch()
+    config = api["config"]
+    monkeypatch.setitem(config.__globals__, "executable", lambda _: app)
+    for host in api["HOSTS"]:
+        snippet = config(host, tmp_path, [])
+        if host == "codex":
+            entry = tomllib.loads(snippet)["mcp_servers"]["geoproduct"]
+        else:
+            entry = json.loads(snippet)["mcpServers"]["geoproduct"]
+        assert entry["command"] == str(app)
+        assert entry["args"] == ["--workspace", str(tmp_path.resolve())]
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["start", "config", "claude-code", str(tmp_path), "--create"])
+    assert api["main"]() == 0
+    target = tmp_path / ".mcp.json"
+    target.write_bytes(b"existing")
+    with pytest.raises(FileExistsError):
+        api["main"]()
+    assert target.read_bytes() == b"existing"
+
+
+def test_advice_without_packages() -> None:
+    result = subprocess.run(
+        [sys.executable, "-S", str(SCRIPT), "plan", "Explain a map"],
+        capture_output=True,
+        check=True,
+    )
+    assert json.loads(result.stdout)["components"] == ["skill"]
+
+
+def test_file(tmp_path: Path) -> None:
+    path = tmp_path / "points.geojson"
+    for lon, status in [(1, "validated"), (181, "rejected")]:
+        path.write_text(
+            json.dumps(
+                {
+                    "type": "FeatureCollection",
+                    "features": [
+                        {
+                            "type": "Feature",
+                            "id": "one",
+                            "properties": {},
+                            "geometry": {"type": "Point", "coordinates": [lon, 2]},
+                        }
+                    ],
+                }
+            )
+        )
+        assert api["check"](path, "EPSG:4326")["qa"]["status"] == status
+    path.write_bytes(b" " * 1000001)
+    with pytest.raises(ValueError, match="1 MB"):
+        api["check"](path, "EPSG:4326")
+
+
+def test_network_requirements() -> None:
+    route = api["route"]
+    assert "external_services" in route("weekly inventory", {}, set())["questions"]
+    assert "external_services" not in route("offline weekly inventory", {}, set())["questions"]
+    with pytest.raises(ValueError, match="Unknown network permission"):
+        route("research", {"external_services": ["allowed"]}, set())
+    assert (
+        "External lookup needs explicit permission."
+        in route("research", {"external_services": "approval_required"}, set())["blockers"]
+    )

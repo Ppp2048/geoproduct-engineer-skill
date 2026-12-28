@@ -316,3 +316,11 @@ then use `geoproduct project answer draft.json FIELD JSON_VALUE` to print each u
 Save the resulting JSON after each answer. Once no questions remain, run
 `geoproduct --workspace WORKSPACE project create draft.json` and reopen with
 `geoproduct --workspace WORKSPACE project show PROJECT_ID`.
+
+## Phase 12 · host onboarding (partial)
+
+[Local routing and setup](../onboarding.md) exercised on Windows with core-only
+fixtures, repeat sync and generic stdio discovery. Offline tests cover task
+selection, unavailable modes, permission conflicts, configuration preservation
+and one-shot QA. Named clients still require installation, discovery, refusal
+and task-to-artifact trials. No universal host autodetection or model dependency.

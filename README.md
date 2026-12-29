@@ -16,9 +16,27 @@
 
 </div>
 
+## Try the preview
+
+This testing branch includes the local planner, scoped MCP tools and lazy provider
+loading. You only need Git and [uv](https://docs.astral.sh/uv/) for this demo.
+Run these commands in a new directory. The first run may download Python and
+locked packages. The hospital example uses synthetic data and no provider account.
+
+```sh
+git clone --single-branch --branch platform/18-friend-preview https://github.com/Ppp2048/geoproduct-engineer-skill.git geoproduct-preview
+cd geoproduct-preview
+uv run --locked --no-dev --package geoproduct-core python tools/start.py demo
+```
+
+Look for `"status": "succeeded"` and `"features": 5`. The demo checks its temporary
+export and prints a checksum. To try your own data, follow the
+[local file check](docs/onboarding.md#choose-only-what-you-need). Use the
+[host guide](docs/onboarding.md#compatibility-evidence) before enabling a server.
+
 ## Start with your geographic question
 
-> Use https://github.com/Ppp2048/geoproduct-engineer-skill to accomplish [my geographic objective]. Read the skill, inspect my environment and choose the smallest suitable workflow. Ask before installing, changing configuration or sending data externally. Execute and verify the result, cite the evidence and explain what remains uncertain.
+> Use https://github.com/Ppp2048/geoproduct-engineer-skill/tree/platform/18-friend-preview to accomplish [my geographic objective]. Read the skill, inspect my environment and choose the smallest suitable workflow. Ask before installing, changing configuration or sending data externally. Execute and verify the result, cite the evidence and explain what remains uncertain.
 
 [Setup by client, offline demo and compatibility](docs/onboarding.md). A chat that cannot read repositories or run tools can still explain the method if you supply the skill.
 

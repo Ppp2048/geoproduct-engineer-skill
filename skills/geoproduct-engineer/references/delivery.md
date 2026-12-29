@@ -90,3 +90,7 @@ Label Sample Town outputs synthetic. Never present them as real observations.
 Preserve the source digest and matching page for PDF excerpts. Disclose missing text and uncertain table structure.
 
 For derived geometry, retain the estimate label, source credits and calculation evidence. Report empty overlay results and projection limits. Proximity coverage cannot establish travel time.
+
+For travel, include the profile, graph version, request evidence and graph
+credits. Label network metres, seconds and time contours as estimates.
+Review coordinate disclosure before sharing the dataset and evidence.

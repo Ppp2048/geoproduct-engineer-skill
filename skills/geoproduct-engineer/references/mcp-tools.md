@@ -126,3 +126,7 @@ Global options: `--workspace DIR`, `--allow DIR` (read and export there), `--jso
 The single-step tools (`register_source`, `fetch_source_data`, `geocode` and so on) have no CLI form. In CLI mode, write their work into the spec: sources and evidence go inside `collect.records`, and geocoding is the `geocode.records` stage.
 
 Use the pipelines group for derived geometry. The single-step enrichment tool only adds measurements and relationships.
+
+Use the pipeline tools for network travel. Inspect the routing provider and
+get permission for point disclosure. Check the estimate before confirming.
+The server counts up to 100 queries per travel stage before retries.

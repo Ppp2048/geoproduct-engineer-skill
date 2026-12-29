@@ -390,3 +390,11 @@ cancellation and the [CLI export](../../examples/pipelines/road-coverage.yaml).
 See [scope and limits](../architecture.md#derived-geometry). No travel time,
 population estimates, grouped aggregation, 3D construction, general projection
 conversion or continental-scale guarantees. Phase 6 remains open.
+
+## Task 4 - Network travel (Phase 6, partial)
+
+Self-hosted OSRM and Valhalla route summaries and Valhalla time contours
+have offline HTTP contract tests. MCP tests cover confirmation and persisted
+estimate evidence. See [setup](../onboarding.md#travel-estimates).
+Live graph compatibility, snapping quality, traffic and graph rights remain
+operator checks. No graph hosting, matrix solver, itinerary or OSRM contours.

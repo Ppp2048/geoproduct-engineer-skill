@@ -4,6 +4,9 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Added lazy self-hosted OSRM and Valhalla travel estimates and Valhalla
+  isochrones. Pipeline estimates account for requests before MCP execution.
+
 - Added five retry-safe spatial stages for metric buffers, polygon overlays,
   whole-layer union and proximity coverage. Derived records identify estimates
   and carry calculation evidence. Location gains an optional basis field.

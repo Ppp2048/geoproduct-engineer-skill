@@ -51,7 +51,7 @@ Stick to what operators and the public map already publish. Don't compile non-pu
 
 - **Lines split into many segments.** One OpenStreetMap way is not one route. Lengths add up per segment, and a route is a relation. Report segment counts and total lengths, not "routes", unless a source defines the routes.
 - **Planned or disused assets.** Tags and registers include proposed, under-construction and abandoned features. Filter by status, or report the status explicitly.
-- **Straight-line distances.** `nearby` distances are straight lines. Walking or driving distance needs a routing service, which this toolkit doesn't include; say so if the user's question depends on it.
+- **Straight-line distances.** `nearby` distances are straight lines. For network estimates use `enrich.route` with an approved graph and matching profile. Without one, leave travel distance unknown.
 
 ## As a pipeline
 

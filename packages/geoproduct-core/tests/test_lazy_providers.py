@@ -12,14 +12,15 @@ from geoproduct.providers.fixture import FixtureProvider
 from geoproduct.providers.registry import ProviderRegistry, builtin_providers
 
 
-@pytest.mark.parametrize("selected", ["fixture", "nominatim", "overpass", "overture"])
+@pytest.mark.parametrize("selected", ["fixture", "nominatim", "overpass", "overture", "routing"])
 def test_discovery_imports_only_selected_runtime(selected: str) -> None:
     script = """
 import sys
 from geoproduct.providers.registry import builtin_providers
 
 def loaded():
-    return {name for name in ("fixture", "nominatim", "overpass", "overture", "osm", "http")
+    return {name for name in ("fixture", "nominatim", "overpass", "overture", "routing",
+                                "osm", "http")
             if "geoproduct.providers." + name in sys.modules}
 
 from geoproduct.providers.base import Capability
@@ -42,7 +43,7 @@ assert not loaded(), loaded()
 env = {"GEOPRODUCT_USER_AGENT": "offline-test"}
 registry = builtin_providers(env=env)
 env.clear()
-assert registry.names() == ["fixture", "nominatim", "overpass", "overture"]
+assert registry.names() == ["fixture", "nominatim", "overpass", "overture", "routing"]
 infos = {info.name: info for info in registry.infos()}
 assert not loaded(), loaded()
 selected = sys.argv[1]
@@ -50,6 +51,9 @@ provider = registry.get(selected)
 assert provider.info == infos[selected]
 if selected == "overture":
     expected = {"overture", "http"}
+elif selected == "routing":
+    assert not provider.info.configured
+    expected={"routing","http"}
 else:
     assert provider.info.configured
     expected = {selected} if selected == "fixture" else {selected, "osm", "http"}

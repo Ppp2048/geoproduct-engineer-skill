@@ -147,7 +147,7 @@ def builtin_providers(
     *,
     transport: httpx2.BaseTransport | None = None,
 ) -> ProviderRegistry:
-    """Fixture, optional Overture and live OSM providers configured from the environment.
+    """Fixture, optional Overture, OSM and self-hosted routing configured by the operator.
 
     Nothing is sent over the network until a stage or tool calls a live provider. Without
     ``GEOPRODUCT_USER_AGENT`` the public endpoints are listed but not usable. ``transport``
@@ -180,7 +180,18 @@ def builtin_providers(
             client, endpoint=interpreter, timeout_s=timeout, user_agent_set=agent
         )
 
+    from geoproduct.providers import routing_settings
+    from geoproduct.providers.catalog import routing_info
+
+    config = routing_settings.from_env(env)
+
+    def routing() -> Provider:
+        from geoproduct.providers.routing import RoutingProvider
+
+        return RoutingProvider(config, settings, transport)
+
     registry = _local_providers(settings, env, workspace)
+    registry._defer(routing_info(config), routing)
     registry._defer(nominatim_settings.describe(url, rate, agent), geocoder)
     registry._defer(overpass_settings.describe(interpreter, timeout, agent), features)
     return registry

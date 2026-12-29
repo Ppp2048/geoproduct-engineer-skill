@@ -118,3 +118,53 @@ def test_project_route_requires_discovery() -> None:
     assert route("Start an offline project", {}, {"create_project_draft"})["components"] == [
         "mcp:create_project_draft"
     ]
+
+
+def test_overture_route(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("GEOPRODUCT_OVERTURE_CATALOG", raising=False)
+    monkeypatch.delenv("GEOPRODUCT_USER_AGENT", raising=False)
+    route = api["route"]
+    assert route("Explain Overture", {}, set())["components"] == ["skill"]
+    plan = route("Collect Overture places", {}, set())
+    assert plan["providers"] == ["overture"]
+    assert "pipeline" in plan["components"]
+    assert {"release", "theme", "access", "licensing", "area"} <= plan["questions"].keys()
+    assert not plan["executed"]
+    remote = route("Get Overture buildings", {"access": "network"}, set())
+    assert "external_services" in remote["questions"]
+    assert "External lookup needs explicit permission." in remote["blockers"]
+    assert any("USER_AGENT" in blocker for blocker in remote["blockers"])
+    with pytest.raises(ValueError, match="offline"):
+        route("Get Overture buildings offline", {"access": "network"}, set())
+    for invalid in ({"release": "latest"}, {"theme": "sql"}, {"access": "other"}):
+        with pytest.raises(ValueError, match="Overture"):
+            route("Get Overture places", invalid, set())
+    sample = route("Get Overture places", {"release": "sample-town-v1", "theme": "places"}, set())
+    assert sample["offline"]
+    assert sample["questions"].keys() == {"area"}
+
+
+def test_overture_doctor_and_check_agree() -> None:
+    def run(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), *args], text=True, capture_output=True, timeout=30
+        )
+
+    diagnosis = json.loads(run("doctor").stdout)["overture"]
+    probe = run("check", "--provider", "overture")
+    assert json.loads(probe.stdout) == diagnosis
+    assert probe.returncode == int(bool(diagnosis["missing"]))
+    assert diagnosis["available"] == (not diagnosis["missing"])
+    assert run("check", "--provider", "overture", "input.geojson").returncode == 2
+    assert run("check", "input.geojson").returncode == 2
+
+
+def test_partial_overture_install(monkeypatch: pytest.MonkeyPatch) -> None:
+    import importlib.util
+
+    monkeypatch.setattr(
+        importlib.util, "find_spec", lambda n: None if n == "duckdb_extension_httpfs" else object()
+    )
+    assert api["doctor"]()["overture"]["missing"] == ["duckdb_extension_httpfs"]
+    plan = api["route"]("Collect Overture", {}, set())
+    assert any("extra overture" in blocker for blocker in plan["blockers"])

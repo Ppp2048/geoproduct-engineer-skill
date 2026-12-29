@@ -206,3 +206,32 @@ and show you the resolved answers before saving.
    The USGS call count is treated as unestimated, so confirmation is always required.
    Check get_acquisition_status with the project and request IDs. Keep the checksum,
    source terms and credits. Use the CLI for explicit recovery.
+
+## Overture Maps
+
+Ask for a specific release, theme and WGS84 bounding box. Use a trusted
+checkout and run the check in the interpreter that will execute the pipeline.
+
+```sh
+uv run --locked python tools/start.py doctor
+uv run --locked python tools/start.py plan "Collect Overture places"
+uv run --locked python tools/start.py check --provider overture
+```
+
+The check returns 1 and names missing modules if the optional packages are
+absent. A zero exit means all three modules are discoverable. It does not
+load extensions, approve terms or contact a service. With approval, run the
+following from the workspace root on a platform with matching wheels.
+
+```sh
+uv run --locked --all-packages --extra overture python tools/start.py check --provider overture
+uv run --locked --all-packages --extra overture geoproduct run examples/pipelines/overture-osm-crosscheck.yaml
+```
+
+The bundled example uses synthetic data only. Keep the extra enabled on later
+runs. For real data, review [configuration and rights](configuration.md#overture-maps).
+The planner accepts `release`, `theme` and `access` (mirror or network) in
+`--known`. Omit access for `sample-town-v1`. Network scans require explicit
+permission, identification and approved terms. MCP estimates treat remote
+requests as unbounded and require confirmation. A plan never executes a scan.
+Use the existing pipelines group. This provider is separate from project acquisition.

@@ -6,6 +6,7 @@
 
 | Provider | Capabilities | Data and licence | Usage policy |
 |---|---|---|---|
+| `overture` | features, buildings | Per-theme licence and credit in the approved catalogue. Synthetic Sample Town is CC0. | Optional DuckDB extra. Pin release and bbox. Confirm remote MCP scans. |
 | `fixture` | geocode, reverse geocode, features, buildings | "Sample Town": synthetic, CC0, around 0.002°, 0.002° in open sea | Offline, deterministic. For demonstrations and tests only; every result says it is not a real place. |
 | `nominatim` | geocode, reverse geocode | OpenStreetMap, ODbL | Public instance: 1 request per second, one at a time, no bulk geocoding (at most 100 per run here), an identifying User-Agent required. A self-hosted instance can be faster and has no cap. |
 | `overpass` | features, buildings | OpenStreetMap, ODbL | One query at a time, a server-side timeout per query, a User-Agent required on the public instance. Partial answers are refused rather than used. |
@@ -16,6 +17,12 @@ The public OpenStreetMap services are shared community infrastructure. Responses
 - `GEOPRODUCT_USER_AGENT` is required for the public services;
 - `GEOPRODUCT_NOMINATIM_URL` and `GEOPRODUCT_OVERPASS_URL` point at other instances;
 - `GEOPRODUCT_ALLOWED_DIRS` lists folders whose files tools may read.
+
+For Overture, the operator sets `GEOPRODUCT_OVERTURE_CATALOG` with a reviewed
+release, theme terms and either a local mirror or network permission. Remote access
+also requires `GEOPRODUCT_USER_AGENT`. Check the [theme and contributor notices](https://docs.overturemaps.org/attribution/)
+for the exact data used. Places can have multiple source terms. Preserve notices and
+check share-alike duties before combining or redistributing results.
 
 The repository's `docs/configuration.md` has the details.
 

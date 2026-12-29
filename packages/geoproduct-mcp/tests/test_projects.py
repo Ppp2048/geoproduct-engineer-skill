@@ -181,6 +181,11 @@ def test_project_routing_and_scope(state: ServerState) -> None:
             assert expected["components"] == ["mcp:create_project_draft"]
             response = await client.get_prompt("plan_geographic_project", {"goal": goal})
             assert "mcp:create_project_draft" in str(response.messages[0].content)
+            overture = await client.get_prompt(
+                "plan_geographic_project", {"goal": "Get Overture places"}
+            )
+            assert '"intent": "overture"' in str(overture.messages[0].content)
+            assert "pinned release" in str(overture.messages[0].content)
             await invoke(
                 client,
                 "create_project_draft",

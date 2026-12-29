@@ -1,0 +1,44 @@
+# Offline by default. Sample Town has synthetic OSM-style tags and synthetic
+# GeoParquet. Never mix these inputs with real data.
+apiVersion: geoproduct/v1
+kind: Pipeline
+name: overture-osm-crosscheck
+params:
+  release: sample-town-v1
+  osm_provider: fixture
+  area: {bbox: [0.0015, 0.0015, 0.0097, 0.0097]}
+stages:
+  - id: places
+    uses: collect.features
+    with:
+      provider: overture
+      release: {param: release}
+      theme: places
+      area: {param: area}
+      tags: {category: hospital}
+  - id: osm
+    uses: collect.features
+    with:
+      provider: {param: osm_provider}
+      area: {param: area}
+      tags: {amenity: hospital}
+  - id: combined
+    uses: combine.records
+    input: places
+    with: {add: [{stage: osm}]}
+  - id: resolved
+    uses: resolve.deduplicate
+    input: combined
+    # Both filters select hospitals, but the category strings differ.
+    with: {site_keys: [gers], same_category: false}
+  - id: buildings
+    uses: collect.buildings
+    with: {provider: overture, release: {param: release}, area: {param: area}}
+  - id: matched
+    uses: match.buildings
+    input: resolved
+    with: {buildings: {stage: buildings}}
+  - id: export
+    uses: export.geojson
+    input: matched
+    with: {name: crosscheck}

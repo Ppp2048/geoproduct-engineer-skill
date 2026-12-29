@@ -56,9 +56,10 @@ Recorded terms are declarations, not legal advice.
 ## Phase 4 — Connectors and data acquisition
 
 **In progress.** Synthetic, project-local GeoJSON and USGS summary-feed connectors exist, including
-an opt-in live USGS smoke test; existing
-OSM providers belong to earlier pipeline workflows and are not automatically proven through the
-new project-acquisition contract. Depends on Phases 1–3 and Phase 5 validation boundaries.
+an opt-in live USGS smoke test. The optional Overture pipeline provider supports pinned
+GeoParquet with per-theme operator approval. Overture and OSM pipeline providers
+are separate from the new project-acquisition contract. Depends on Phases 1–3 and Phase 5
+validation boundaries.
 Completion requires capability discovery, policy and coverage checks, versioned source identity,
 bounded acquisition, authentication where needed, retries, pagination, cancellation, partial-failure
 handling and provenance. Evaluate Natural Earth, OSM, Overture, national/regional data, STAC,

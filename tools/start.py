@@ -26,6 +26,9 @@ def executable(name: str) -> Path:
     return BIN / (name + (".exe" if os.name == "nt" else ""))
 
 
+overture_extra = _planner["overture_extra"]
+
+
 def doctor() -> dict[str, Any]:
     return {
         "python": sys.version.split()[0],
@@ -40,6 +43,7 @@ def doctor() -> dict[str, Any]:
             for name in ("duckdb", "pyarrow", "pypdf", "rasterio")
             if importlib.util.find_spec(name)
         ],
+        "overture": overture_extra(),
         "skill": (ROOT / "skills/geoproduct-engineer/SKILL.md").is_file(),
         "network": "not probed",
         "mcp_connection": "requires client discovery",
@@ -121,8 +125,9 @@ def main() -> int:
         default=[],
     )
     validate = sub.add_parser("check")
-    validate.add_argument("path", type=Path)
-    validate.add_argument("--crs", choices=["EPSG:4326", "EPSG:3857"], required=True)
+    validate.add_argument("path", type=Path, nargs="?")
+    validate.add_argument("--provider", choices=["overture"])
+    validate.add_argument("--crs", choices=["EPSG:4326", "EPSG:3857"])
     sub.add_parser("demo")
     args = parser.parse_args()
     result: dict[str, Any]
@@ -196,6 +201,14 @@ def main() -> int:
             print(json.dumps({"created": str(target)}))
         return 0
     elif args.action == "check":
+        if args.provider:
+            if args.path is not None or args.crs is not None:
+                raise ValueError("Do not mix provider checks and local file checks")
+            extra = overture_extra()
+            print(json.dumps(extra))
+            return int(not extra["available"])
+        if args.path is None or args.crs is None:
+            raise ValueError("File checks require a path and explicit --crs")
         result = check(args.path, args.crs)
     else:
         from geoproduct.engine import Runner, load_spec_file

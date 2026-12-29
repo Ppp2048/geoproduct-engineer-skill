@@ -14,6 +14,7 @@ from geoproduct.schemas._base import (
     Sha256,
     ShortText,
     Slug,
+    Text,
 )
 from geoproduct.schemas.errors import GeoError
 from geoproduct.schemas.pipelines import StageName
@@ -84,6 +85,7 @@ class RunRecord(Contract):
 
 class ProviderUse(Contract):
     provider: Slug
+    attribution: Text | None = None
     endpoint: ShortText | None = None
     requests: Count = 0
     cache_hits: Count = 0

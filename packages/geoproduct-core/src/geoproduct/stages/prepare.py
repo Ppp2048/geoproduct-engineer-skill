@@ -195,7 +195,7 @@ class DedupeParams(Contract):
     site_keys: list[ShortText] | None = None
     """Identifiers that name one physical site, such as a register or facility code. A
     shared value, with compatible names, nearby positions and nothing contradicting it,
-    merges records. Default: none. ``wikidata`` cannot be one: list the Wikidata items that
+    merges records. GERS is the default. For ``wikidata``, list the Wikidata items that
     name a site in ``wikidata_sites``."""
     organisation_keys: list[ShortText] | None = None
     """Identifiers an organisation shares across its sites. A shared value links records to
@@ -266,6 +266,7 @@ class DedupeParams(Contract):
 
 @stage(
     name="resolve.deduplicate",
+    version="2",
     params=DedupeParams,
     input=DataKind.records,
     output=DataKind.records,

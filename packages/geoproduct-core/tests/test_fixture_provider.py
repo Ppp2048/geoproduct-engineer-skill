@@ -89,4 +89,4 @@ def test_registry_requires_a_capable_configured_provider() -> None:
         registry.require("partial", Capability.geocode)
     assert caught.value.code == ErrorCode.auth_missing
     assert caught.value.error.details["credentials"] == ["PARTIAL_API_KEY"]
-    assert default_providers().names() == ["fixture"]
+    assert default_providers().names() == ["fixture", "overture"]

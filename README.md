@@ -222,6 +222,7 @@ Keeping them apart means each can be installed, versioned and replaced on its ow
 |---|---|
 | **Sources** | Register the sources the agent found, with ratings and a computed reliability score. Fetch them within limits: public addresses only, `robots.txt`, size and time caps. Keep their text so evidence excerpts can be checked. |
 | **Collection** | Geocode and reverse geocode. Query OpenStreetMap features with structured tag filters (no raw Overpass QL) and building footprints. Import CSV, GeoJSON or JSON files. |
+| **Overture Maps** | Read places, buildings, road and other transportation segments and division areas by bbox from a pinned GeoParquet release. Retain GERS IDs, reported confidence and theme credits. |
 | **Preparation** | Normalise records. Merge records confirmed as one site (a shared site identifier or street address), keeping disagreeing values as conflicts; link sites of one organisation; mark look-alikes for review. Geocode records that have no location; public Nominatim is capped at 100 lookups per run. |
 | **Building matching** | By containment and proximity, with name and address agreement. Every match states its status, method, score, reasons and candidates. |
 | **Enrichment** | Count nearby features, find the polygons a record falls in, measure area, length and perimeter. |
@@ -355,10 +356,11 @@ The agent asks for your confirmation before more than 25 requests to an external
 
 ### With the CLI
 
-The four example pipelines run offline:
+The example pipelines run offline by default. The Overture example requires the optional extra.
 
 | Pipeline | Shows |
 |---|---|
+| [`overture-osm-crosscheck.yaml`](examples/pipelines/overture-osm-crosscheck.yaml) | Compare synthetic Overture places with OSM-style fixture records, match buildings and export with evidence |
 | [`hospitals.yaml`](examples/pipelines/hospitals.yaml) | A possible duplicate kept apart for review, building matches of every status, a quality gate |
 | [`commercial-buildings.yaml`](examples/pipelines/commercial-buildings.yaml) | Several queries combined, footprints in place of points, floor area, district lookup, CSV and GeoJSON |
 | [`transport.yaml`](examples/pipelines/transport.yaml) | Spatial rules: a stop far from any street is caught; a failing gate fixed by resuming with a new parameter |
@@ -438,6 +440,7 @@ flowchart LR
 | `fixture` | Everything, offline, over the synthetic Sample Town | Nothing | CC0 (synthetic) |
 | `nominatim` | Geocoding and reverse geocoding | `GEOPRODUCT_USER_AGENT` for the public instance | ODbL 1.0 |
 | `overpass` | OpenStreetMap features and building footprints | `GEOPRODUCT_USER_AGENT` for the public instance | ODbL 1.0 |
+| `overture` | Features and building footprints | [Optional extra and reviewed catalogue](docs/configuration.md#overture-maps) | Per theme |
 | Files | Your own CSV, GeoJSON or JSON | An allowed folder | Whatever you state |
 | Web sources | Evidence the agent finds and fetches | Public addresses only | Each source's own terms |
 
@@ -458,7 +461,8 @@ For volume, point the providers at your own instance.
   - Live Nominatim has been tested against the public service.
   - Live Overpass has been tested only against service-shaped mock responses; the opt-in live tests have not yet reached the public service.
   - Public instances are rate-limited and can be slow or unavailable.
-- **Providers.** Only OpenStreetMap services are built in. Overture Maps and commercial providers are not, and nothing loads third-party provider plug-ins yet.
+- **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Live S3 performance and release-specific rights remain unverified.
+- **Providers.** Commercial providers and third-party provider plug-in loading remain open.
 - **Exports.** GeoJSON and CSV only.
 - **Research.** PDF text is not extracted, so evidence excerpts from PDFs remain `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
 - **Single user.** The HTTP transport has no authentication, so it serves only loopback addresses. One workspace belongs to one user. The guard against running a run twice works within one process only.

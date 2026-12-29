@@ -12,6 +12,10 @@ The first release, planned as `0.1.0`.
 ### Added
 
 - [Host onboarding](docs/onboarding.md) with task routing, scoped configuration generation, offline demo and one-shot GeoJSON checks.
+- Lazy Overture discovery and planner support. Use `tools/start.py check --provider overture` to check the current interpreter without loading native code.
+- Optional Overture Maps provider for pinned GeoParquet releases, local mirrors and
+  synthetic Sample Town. Both collection stages retain per-theme credits. Deduplication
+  now recognizes GERS site identifiers by default. Set `site_keys: []` to disable them.
 
 - **Data contracts.** `geoproduct/v1` covers records, sources, evidence, building matches, confidence, datasets, pipeline specs, runs and errors. They are published as JSON Schemas in `schemas/v1/`.
 - **Pipeline engine.**

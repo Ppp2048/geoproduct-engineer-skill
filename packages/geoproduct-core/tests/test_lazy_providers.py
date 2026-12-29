@@ -12,14 +12,14 @@ from geoproduct.providers.fixture import FixtureProvider
 from geoproduct.providers.registry import ProviderRegistry, builtin_providers
 
 
-@pytest.mark.parametrize("selected", ["fixture", "nominatim", "overpass"])
+@pytest.mark.parametrize("selected", ["fixture", "nominatim", "overpass", "overture"])
 def test_discovery_imports_only_selected_runtime(selected: str) -> None:
     script = """
 import sys
 from geoproduct.providers.registry import builtin_providers
 
 def loaded():
-    return {name for name in ("fixture", "nominatim", "overpass", "osm", "http")
+    return {name for name in ("fixture", "nominatim", "overpass", "overture", "osm", "http")
             if "geoproduct.providers." + name in sys.modules}
 
 from geoproduct.providers.base import Capability
@@ -42,14 +42,18 @@ assert not loaded(), loaded()
 env = {"GEOPRODUCT_USER_AGENT": "offline-test"}
 registry = builtin_providers(env=env)
 env.clear()
-assert registry.names() == ["fixture", "nominatim", "overpass"]
+assert registry.names() == ["fixture", "nominatim", "overpass", "overture"]
 infos = {info.name: info for info in registry.infos()}
 assert not loaded(), loaded()
 selected = sys.argv[1]
 provider = registry.get(selected)
 assert provider.info == infos[selected]
-assert provider.info.configured
-expected = {selected} if selected == "fixture" else {selected, "osm", "http"}
+if selected == "overture":
+    expected = {"overture", "http"}
+else:
+    assert provider.info.configured
+    expected = {selected} if selected == "fixture" else {selected, "osm", "http"}
+assert not any(m == "duckdb" or m.startswith("duckdb_extension_") for m in sys.modules)
 assert loaded() == expected, loaded()
 assert registry.get(selected) is provider
 """
@@ -95,3 +99,40 @@ def test_failed_initialization_does_not_poison_registry() -> None:
     assert registry.names() == ["fixture"]
     assert registry.get("fixture") is fixture
     assert attempts == 2
+
+
+def test_overture_without_extra_is_discoverable() -> None:
+    script = """
+import importlib.util
+import sys
+from geoproduct.providers.registry import builtin_providers, default_providers
+from geoproduct.providers.base import Capability
+from geoproduct.errors import GeoProductError
+
+original = importlib.util.find_spec
+importlib.util.find_spec = lambda name: None if name.startswith("duckdb") else original(name)
+for registry in (default_providers(), builtin_providers(env={})):
+    assert "overture" in registry.names()
+    assert not registry.describe("overture").configured
+    try:
+        registry.require("overture", Capability.features)
+    except GeoProductError as exc:
+        assert exc.code.value == "auth_missing"
+        assert "geoproduct-core[overture]" in str(exc)
+    else:
+        raise AssertionError("missing dependency permitted")
+    assert "geoproduct.providers.overture" not in sys.modules
+    assert "duckdb" not in sys.modules
+"""
+    subprocess.run([sys.executable, "-c", script], check=True, timeout=60)
+
+
+def test_overture_catalogue_is_captured_before_first_use() -> None:
+    import json
+
+    key = "GEOPRODUCT_OVERTURE_CATALOG"
+    env = {key: json.dumps({"release": "2026-01-01.0", "network": True, "themes": {}})}
+    registry = builtin_providers(env=env)
+    env.clear()
+    assert registry.describe("overture").network
+    assert registry.get("overture").info.network

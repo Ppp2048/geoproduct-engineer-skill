@@ -4,6 +4,39 @@ The canonical product phase sequence is [PROJECT_ROADMAP.md](../PROJECT_ROADMAP.
 document records implementation evidence and limitations; the research roadmap cited below uses
 historical phase numbering and is not the current canonical sequence.
 
+## Phase 4 — Overture pipeline collection
+
+The optional [Overture provider](../configuration.md#overture-maps) implements the
+existing `collect.features` and `collect.buildings` stages. Its pinned GeoParquet
+queries cover places, buildings, transportation segments and division areas.
+The [offline cross-check](../../examples/pipelines/overture-osm-crosscheck.yaml)
+combines Sample Town sources, deduplicates, matches footprints and exports GeoJSON.
+GERS IDs are site keys subject to existing contradiction and distance checks.
+Run manifests carry provider release and theme notices. Supplied confidence and source
+attributes remain distinct from calculated confidence. This is separate from the
+project acquisition lifecycle.
+
+Offline checks cover WGS84 geometry intersection, holes, seam queries, provider
+resolution, theme terms, failure paths, cache reuse and MCP approval. The operator
+declares permission per release and theme. Live public bucket performance, actual
+contributor obligations, platform parity and large-release resource use remain open.
+
+Preview integration uses lazy metadata for fixture, Nominatim, Overpass and
+Overture. Discovery and estimates avoid runtime imports. The planner and doctor
+report missing optional modules. See [onboarding](../onboarding.md#overture-maps).
+
+Historical provider-branch results before preview integration follow.
+On Windows with Python 3.14.10 and the Overture extra, `uv run pytest` passed
+1,039 tests in 367.19 seconds, including 29 provider tests. The 13 skips cover
+opt-in live services, the optional Rust engine and unavailable symlinks. Ruff
+format and lint passed. Strict MyPy passed across 86 source files. Without the
+extra, the focused offline checks passed 20 tests and skipped 11 native cases.
+On Windows Python 3.12.16, the focused suite passed 110 tests. The full suite
+had an intermittent failure in the existing local GeoJSON deadline test. It
+passed unchanged on 3.14.10.
+
+## Project acquisition background
+
 The architecture reference is the research branch at commit
 `fef9d8bf77d5ffce7cacd2b7c89f068ace896c33`. Its
 [`implementation-roadmap.md`](https://github.com/Ppp2048/geoproduct-engineer-skill/blob/fef9d8bf77d5ffce7cacd2b7c89f068ace896c33/docs/research/implementation-roadmap.md)
@@ -335,5 +368,5 @@ or additional model dependency.
 [Registry discovery and preflight](../provider-loading.md) now validate settings
 without activating built-in provider runtimes. Windows tests exercise imports
 in fresh processes, concurrent lookup, initialization failure and the MCP plan
-estimate. This covers fixture, Nominatim and Overpass only. Live service
+estimate. This also covers Overture discovery and preflight. Live service
 availability and latency improvements are outside these tests.

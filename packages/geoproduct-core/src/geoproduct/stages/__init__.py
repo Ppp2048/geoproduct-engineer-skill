@@ -27,6 +27,7 @@ from geoproduct.stages.prepare import (
 )
 from geoproduct.stages.quality import quality_confidence, quality_gate, validate_dataset
 from geoproduct.stages.spatial import enrich_measure, enrich_nearby, enrich_within, match_buildings
+from geoproduct.stages.travel import enrich_route, spatial_isochrone
 
 BUILTIN_STAGES = (
     collect_records,
@@ -41,6 +42,8 @@ BUILTIN_STAGES = (
     enrich_nearby,
     enrich_within,
     enrich_measure,
+    enrich_route,
+    spatial_isochrone,
     spatial_buffer,
     spatial_intersect,
     spatial_difference,

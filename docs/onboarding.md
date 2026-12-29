@@ -273,3 +273,56 @@ reported run folder. For your own data, verify WGS84 longitude/latitude before
 declaring `crs: EPSG:4326`. Use a positive distance_m in metres. Review rejected
 records, credits and the recorded projection. A proximity zone cannot establish
 travel time or service availability.
+
+## Travel estimates
+
+Use `python tools/start.py plan "Estimate travel times" --intent travel` to check setup.
+Ask which points, destination or time threshold, travel mode and network
+permissions apply. Get permission before sending coordinates. They can appear
+in request URLs, graph logs, workspace cache, evidence and exports. Use a
+trusted self-hosted endpoint and protect the workspace. Check dataset rights,
+coverage and attribution before enabling the service.
+
+Set these six environment variables on the execution host. Keep secrets out
+of the endpoint and metadata. The URL and credits can appear in outputs.
+
+- `GEOPRODUCT_ROUTING_URL` is your HTTP(S) base URL without credentials,
+  query or fragment. There is no default.
+- `GEOPRODUCT_ROUTING_ENGINE` is `osrm` or `valhalla`.
+- `GEOPRODUCT_ROUTING_PROFILE` must match the deployed OSRM graph
+  (driving, walking or cycling) or Valhalla costing (auto, pedestrian or bicycle).
+  Changing the OSRM URL profile cannot change the prepared graph.
+- `GEOPRODUCT_ROUTING_DATA_VERSION` identifies the graph build. Change
+  it on refresh. Use 1-80 letters, digits or characters in `_.:-`.
+- `GEOPRODUCT_ROUTING_LICENCE` and `GEOPRODUCT_ROUTING_ATTRIBUTION`
+  describe the underlying graph data. Do not guess these from engine names.
+
+For a synthetic example, append these stages to a pipeline with a records
+stage named `origins` containing 1-100 explicit WGS84 points. Replace the
+example destination and graph declaration with confirmed values before use.
+
+```yaml
+- id: travel
+  uses: enrich.route
+  input: origins
+  with:
+    crs: EPSG:4326
+    engine: valhalla
+    profile: pedestrian
+    data_version: example-v1
+    destination: [1.02, 2.01]
+- id: reachable
+  uses: spatial.isochrone
+  input: origins
+  with:
+    crs: EPSG:4326
+    engine: valhalla
+    profile: pedestrian
+    data_version: example-v1
+    minutes: 15
+```
+
+Read `attributes.route.value.distance_m` and `duration_s` on the original
+points. The second stage returns new estimated polygons. Missing routes,
+invalid responses and configuration mismatches fail the stage. Check
+[limits](architecture.md#network-travel) before interpreting results.

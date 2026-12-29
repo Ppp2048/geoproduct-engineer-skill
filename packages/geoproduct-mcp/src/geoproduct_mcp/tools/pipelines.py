@@ -36,6 +36,8 @@ STAGE_CAPABILITY = {
     "collect.features": Capability.features,
     "collect.buildings": Capability.buildings,
     "geocode.records": Capability.geocode,
+    "enrich.route": Capability.route,
+    "spatial.isochrone": Capability.isochrone,
 }
 
 
@@ -138,6 +140,12 @@ def estimate(
             calls, limit, note = None, None, "Overture release scan uses multiple range requests"
         elif uses in ONE_REQUEST_STAGES:
             calls, limit, note = 1, None, "one query for the whole area"
+        elif uses in {"enrich.route", "spatial.isochrone"}:
+            calls, limit, note = (
+                None,
+                info.policy.max_batch,
+                "one query per origin before cache and retries",
+            )
         elif uses == "geocode.records":
             calls, limit = None, info.policy.max_batch
             note = "one request per record without a location"

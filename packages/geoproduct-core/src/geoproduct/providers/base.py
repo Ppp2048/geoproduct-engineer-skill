@@ -29,6 +29,8 @@ class Capability(StrEnum):
     reverse_geocode = "reverse_geocode"
     features = "features"
     buildings = "buildings"
+    route = "route"
+    isochrone = "isochrone"
 
 
 class UsagePolicy(Contract):

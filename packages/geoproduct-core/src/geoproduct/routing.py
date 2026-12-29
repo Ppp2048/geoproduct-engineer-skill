@@ -17,6 +17,9 @@ ASK = {
     "compute": "What resource or cost limit applies?",
     "output": "Which deliverable?",
     "external_services": "May these inputs go to the named provider?",
+    "profile": "Which travel mode and configured routing profile?",
+    "destination": "Which confirmed destination longitude and latitude?",
+    "minutes": "Which travel-time threshold in whole minutes (1 to 60)?",
     "distance": "What distance and units?",
     "purpose": "What result should be delivered?",
     "release": "Which pinned Overture release (YYYY-MM-DD.N or synthetic sample-town-v1)?",
@@ -30,6 +33,7 @@ INTENTS = (
     "validate",
     "geocode",
     "buffer",
+    "travel",
     "recurring",
     "research",
     "project",
@@ -75,6 +79,11 @@ def route(
         ("overture", r"\boverture\b"),
         ("research", r"\b(research|nationwide|national inventory|cross-check)\b"),
         ("recurring", r"\b(repeat|recurring|daily|weekly|monthly|pipeline|scheduled)\b"),
+        (
+            "travel",
+            r"\b(isochrones?|travel[ -]times?|(?:network|driving|walking) distance|"
+            r"routes?|routing)\b",
+        ),
         ("buffer", r"\bbuffers?\b"),
         ("geocode", r"\b(geocod\w*|addresses)\b"),
         ("validate", r"\b(validat\w*|audit|check)\b"),
@@ -166,6 +175,31 @@ def route(
         else:
             components = ["cli:check"]
             reason = "One local FeatureCollection, no project or external service needed."
+    elif kind == "travel":
+        contour = "isochrone" in task
+        needed = [
+            "input",
+            "crs",
+            "profile",
+            "minutes" if contour else "destination",
+            "external_services",
+        ]
+        components = ["pipeline"]
+        providers = ["routing"]
+        reason = (
+            "Use spatial.isochrone with Valhalla."
+            if contour
+            else "Use enrich.route with OSRM or Valhalla."
+        ) + " Confirm graph version and rights. No straight-line fallback."
+        if offline:
+            missing.append("Routing requires a permitted connection to a self-hosted engine.")
+        if not all(
+            os.environ.get("GEOPRODUCT_ROUTING_" + key, "").strip()
+            for key in ("URL", "ENGINE", "PROFILE", "DATA_VERSION", "LICENCE", "ATTRIBUTION")
+        ):
+            missing.append("Check the routing provider settings on the execution host.")
+        elif contour and os.environ.get("GEOPRODUCT_ROUTING_ENGINE") != "valhalla":
+            missing.append("Isochrones require Valhalla.")
     elif kind == "buffer":
         needed = ["input", "crs", "distance"]
         components = ["pipeline"]

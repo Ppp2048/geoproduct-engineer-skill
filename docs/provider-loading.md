@@ -29,3 +29,7 @@ or invalid typed settings fail closed. Metadata checks use module discovery
 for DuckDB and both extensions. The provider remains listed when a module is
 missing. Only a scan opens DuckDB. Discovery cannot verify binary compatibility.
 Release and theme rights are checked separately from module availability.
+
+The routing descriptor reads operator settings without importing the graph
+client. Only a routing lookup loads geoproduct.providers.routing. The
+dependency-free geoproduct.routing module is the separate task planner.

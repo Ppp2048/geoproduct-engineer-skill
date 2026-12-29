@@ -349,3 +349,73 @@ def test_unknown_runs_are_not_found(state: ServerState) -> None:
     with pytest.raises(GeoProductError) as caught:
         pipelines.get_pipeline_status(state, run_id="run_00000000000000000000000000")
     assert caught.value.code == ErrorCode.not_found
+
+
+def test_routing_confirmation_and_estimate(tmp_path: Path) -> None:
+    calls = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        calls.append(request.url.path)
+        return httpx2.Response(
+            200, json={"code": "Ok", "routes": [{"distance": 234, "duration": 44}]}
+        )
+
+    env = {
+        "GEOPRODUCT_ROUTING_" + k: v
+        for k, v in {
+            "URL": "https://graph.invalid",
+            "ENGINE": "osrm",
+            "PROFILE": "driving",
+            "DATA_VERSION": "v1",
+            "LICENCE": "fixture",
+            "ATTRIBUTION": "synthetic",
+        }.items()
+    }
+    ws = Workspace(tmp_path)
+    state = ServerState(
+        ws, providers=builtin_providers(ws, env, transport=httpx2.MockTransport(handler)), env=env
+    )
+    spec = {
+        "apiVersion": "geoproduct/v1",
+        "kind": "Pipeline",
+        "name": "route-demo",
+        "stages": [
+            {
+                "id": "origin",
+                "uses": "collect.records",
+                "with": {
+                    "records": [{"id": "p", "geometry": {"type": "Point", "coordinates": [0, 0]}}]
+                },
+            },
+            {
+                "id": "travel",
+                "uses": "enrich.route",
+                "input": "origin",
+                "with": {
+                    "crs": "EPSG:4326",
+                    "engine": "osrm",
+                    "profile": "driving",
+                    "data_version": "v1",
+                    "destination": [1, 0],
+                },
+            },
+        ],
+    }
+    preview = out(pipelines.create_geo_pipeline(state, spec=spec))
+    assert preview["estimate"]["network_calls"] == 100
+    run_id = preview["run_id"]
+    with pytest.raises(GeoProductError) as exc:
+        pipelines.run_geo_pipeline(state, run_id=run_id)
+    assert exc.value.code == ErrorCode.confirmation_required
+    assert calls == []
+    pipelines.run_geo_pipeline(state, run_id=run_id, confirm=True)
+    assert finish(state, run_id)["run"]["status"] == "succeeded"
+    assert len(calls) == 1
+    results = out(pipelines.get_pipeline_results(state, run_id=run_id))
+    stored = state.datasets.load(results["outputs"][-1]["dataset"]["dataset_id"])
+    assert isinstance(stored, stage_data.RecordSet)
+    attr = stored.records[0].attributes["route"]
+    assert attr.basis.value == "estimate"
+    assert isinstance(attr.value, dict)
+    assert attr.value["duration_s"] == 44
+    assert attr.evidence_ids[0] in {item.id for item in stored.evidence}

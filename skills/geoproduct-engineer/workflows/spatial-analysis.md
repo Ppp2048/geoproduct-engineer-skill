@@ -26,8 +26,7 @@ Distances and areas are metric, computed in a local projection centred on each f
 
 | Question | Why not | Say or do |
 |---|---|---|
-| Travel time or network distance | No routing | Straight-line distance is a lower bound; a routing service is needed for the real figure |
-| Travel-time isochrones | No routing engine | Label proximity coverage as straight-line only |
+| Actual journey or guaranteed arrival | A graph only estimates travel | Confirm conditions separately |
 | Population served | No population data built in | Needs a population source; register it like any other |
 | Raster analysis (land cover, elevation) | Vector only | Another tool or server is needed |
 
@@ -52,3 +51,11 @@ Use `spatial.intersect` or `spatial.difference` against the union of a polygon m
 stage with explicit mask_crs. Review empty results in rejects. Use `spatial.dissolve`
 for one union of the layer. Require approval for shortest-path/v3 seam splitting.
 Retain original stages and deliver derived geometry as estimates with provenance.
+
+## Network travel
+
+Check the routing provider, approved graph, version, permissions and profile.
+Use 1-100 explicit EPSG:4326 points. For one destination use `enrich.route`
+with OSRM or Valhalla. For one whole-minute threshold (1-60) use Valhalla
+`spatial.isochrone`. Report estimates, graph coverage and snapping uncertainty.
+Without an approved service, leave travel unknown. Never substitute a buffer.

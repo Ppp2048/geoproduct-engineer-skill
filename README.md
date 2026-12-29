@@ -9,7 +9,7 @@
 <br>
 ![MCP server: 29 tools](https://img.shields.io/badge/MCP%20server-29%20tools-58a6ff)
 ![Agent Skill: 11 workflows](https://img.shields.io/badge/Agent%20Skill-11%20workflows-a371f7)
-![Pipeline engine: 23 stages](https://img.shields.io/badge/pipeline%20engine-23%20stages-3fb950)
+![Pipeline engine: 25 stages](https://img.shields.io/badge/pipeline%20engine-25%20stages-3fb950)
 [![M8ven Score](https://m8ven.ai/badge/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?v=80fe2b1aa4bf876cf47e198d0dab6bc8)](https://m8ven.ai/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?s=readme)
 
 **[Quick start](#quick-start)** · **[Install](#installation)** · **[Examples](#example-workflows)** · **[Pipelines](#how-the-pipeline-engine-works)** · **[Data licences](#providers-and-data-licences)** · **[Limitations](#limitations)** · **[Docs](#documentation)**
@@ -422,7 +422,7 @@ flowchart LR
 - **Provenance.** A run records the spec, library versions, provider endpoints and data timestamps, and each stage's request count and cache hits. With the same provider data, a run gives the same output.
 
 <details>
-<summary><b>The 23 stages a pipeline can use</b></summary>
+<summary><b>The 25 stages a pipeline can use</b></summary>
 <br>
 
 | Step | Stages |
@@ -430,6 +430,7 @@ flowchart LR
 | Collect | `collect.features`, `collect.buildings`, `collect.file`, `collect.records` |
 | Prepare | `normalize.records`, `combine.records`, `resolve.deduplicate`, `geocode.records` |
 | Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` |
+| Travel estimates | `enrich.route`, `spatial.isochrone` |
 | Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` |
 | Check | `quality.confidence`, `validate.dataset`, `quality.gate`, `report.quality` |
 | Export | `export.geojson`, `export.csv` |
@@ -444,10 +445,11 @@ flowchart LR
 
 | Provider | Gives | Needs | Data licence |
 |---|---|---|---|
-| `fixture` | Everything, offline, over the synthetic Sample Town | Nothing | CC0 (synthetic) |
+| `fixture` | Geocoding, features and buildings over synthetic Sample Town | Nothing | CC0 (synthetic) |
 | `nominatim` | Geocoding and reverse geocoding | `GEOPRODUCT_USER_AGENT` for the public instance | ODbL 1.0 |
 | `overpass` | OpenStreetMap features and building footprints | `GEOPRODUCT_USER_AGENT` for the public instance | ODbL 1.0 |
 | `overture` | Features and building footprints | [Optional extra and reviewed catalogue](docs/configuration.md#overture-maps) | Per theme |
+| `routing` | Network distance, travel time and Valhalla contours | [Approved self-hosted graph](docs/onboarding.md#travel-estimates) | Operator-declared |
 | Files | Your own CSV, GeoJSON or JSON | An allowed folder | Whatever you state |
 | Web sources | Evidence the agent finds and fetches | Public addresses only | Each source's own terms |
 
@@ -457,6 +459,10 @@ flowchart LR
 - an identifying User-Agent, and caching.
 
 For volume, point the providers at your own instance.
+
+For network distance and travel time, [configure a self-hosted graph](docs/onboarding.md#travel-estimates).
+OSRM and Valhalla support point-to-destination estimates. Travel-time polygons
+require Valhalla. No public endpoint, live traffic guarantee or routing graph ships here.
 
 > [!IMPORTANT]
 > **Your datasets carry their sources' licences, not this project's.** Data from OpenStreetMap is under the ODbL, and publishing a dataset derived from it brings attribution and share-alike duties. Every export lists the licences and attribution of the sources it uses, so you can meet them. See [OpenStreetMap's copyright page](https://www.openstreetmap.org/copyright).

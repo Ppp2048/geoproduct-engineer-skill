@@ -252,7 +252,8 @@ The function receives `(ctx, input, params)` and returns a `StageResult` with th
 | Collect | `collect.records` (agent-supplied), `collect.file` (CSV, GeoJSON, JSON), `collect.features`, `collect.buildings` (any provider with that capability) | GeoPackage in `collect.file` (extra) |
 | Prepare | `combine.records`, `normalize.records`, `resolve.deduplicate`, `geocode.records` | |
 | Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` (area, length, perimeter) | Network distance |
-| Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` | Grouped dissolve, routing |
+| Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` | Grouped dissolve |
+| Network travel | `enrich.route`, `spatial.isochrone` | Live engine validation |
 | Quality | `quality.confidence` (per record), `validate.dataset` (dataset score and findings), `quality.gate` | |
 | Output | `export.geojson` (with a dataset manifest), `export.csv`, `report.quality` (Markdown and JSON) | `export.json`, `export.gpkg` (extra) |
 
@@ -383,7 +384,7 @@ The levels are: high ≥ 0.75, medium ≥ 0.5, low ≥ 0.25. A record without ge
 - **Errors.** An error result (`isError`) carries `structuredContent.error` in the `GeoError` shape and the text `code: message`. Validation problems are listed without echoing the input values.
 - **Annotations.** Every tool sets the read-only and open-world hints; tools that write are marked not destructive, and `cancel_geo_pipeline` idempotent.
 - **Progress and cancellation.** Blocking work runs in a worker thread. Progress is forwarded to the client at most twice a second. A cancelled request sets the work's cancel flag, which stages check between items; a provider request already in flight finishes or times out first. The worker thread is abandoned, not stopped, so tools check the flag again just before storing anything: a cancelled call keeps nothing (decision 77).
-- **Confirmation.** `run_geo_pipeline` estimates external requests: one per `collect.features` or `collect.buildings` stage, and the provider's largest batch for `geocode.records` (100 on public Nominatim). A stage whose provider sets no limit is counted as unbounded. Above 25 requests, or with anything unbounded, the call needs `confirm: true`; otherwise it fails with `confirmation_required`, and the run stays pending with its id and the estimate in the error (decision 43). `geocode_records` applies the same threshold to the records it would look up (decision 55).
+- **Confirmation.** `run_geo_pipeline` estimates external requests: one per `collect.features` or `collect.buildings` stage, and the provider's largest batch for `geocode.records` (100 on public Nominatim) and each routing stage (100 origins). A stage whose provider sets no limit is counted as unbounded. Above 25 requests, or with anything unbounded, the call needs `confirm: true`; otherwise it fails with `confirmation_required`, and the run stays pending with its id and the estimate in the error (decision 43). `geocode_records` applies the same threshold to the records it would look up (decision 55).
 - **Background runs.** Pipelines run on daemon threads in the server process. If the server stops, the run still says `running` but `get_pipeline_status` reports `active: false`; resume it with `run_geo_pipeline`.
 
 **Resources.**
@@ -549,3 +550,28 @@ fail the stage. No new dependency or remote call is involved.
   location and geometry_derivation attribute carry estimate labels. Calculation
   evidence records the method, parameters, layer hashes, GEOS version and metric
   projection where used. Use GeoJSON with provenance for delivery.
+
+## Network travel
+
+The routing descriptor has no default endpoint. Only operator configuration
+selects the graph. Query parameters pin engine, profile and operator data
+version. Use a new run for a changed graph. HTTP cache namespaces include the
+configuration hash. The shared client disables environment proxies for routing,
+does not follow redirects, limits responses to 2,000,000 bytes and uses one
+concurrent slot at two requests per second per registry. Existing HTTP retry
+and timeout policy applies. Cancellation is checked between calls. The stage
+limit of 100 origins and MCP estimates count queries before retries.
+
+Validate all point origins before sending any. OSRM returns metres and seconds.
+Valhalla must identify kilometres before conversion to metres. Only a matching
+time contour in valid 2D polygonal GeoJSON is accepted. Disconnected polygons
+become one MultiPolygon. Reject crossings requiring cuts, invalid topology
+and over-budget geometry under the existing v3 limits. No snapping correction,
+interpolation or geometric fallback is performed by the client.
+
+Retain the operator's attribution and licence and attach the request, input
+and result digests and any OSRM data_version to estimate evidence. Operator
+declarations cannot prove rights, graph content or freshness. See the
+[OSRM API](https://project-osrm.org/docs/v5.24.0/api/),
+[Valhalla API](https://github.com/valhalla/valhalla/tree/master/docs/docs/api)
+and [contour serializer](https://github.com/valhalla/valhalla/blob/master/src/tyr/isochrone_serializer.cc).

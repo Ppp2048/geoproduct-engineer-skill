@@ -60,6 +60,8 @@ Kinds: `records`, `buildings`, `report`, `files`. A parameter in **bold** is req
 | `enrich.nearby` | records → records | **`reference`** (`{stage: id}`), **`name`** (the attribute to add), `radius_m` [500], `categories`, `max_ids` [10] |
 | `enrich.within` | records → records | **`reference`**, **`name`**, `categories`, `label` [name; or id] |
 | `enrich.measure` | records → records | `measures` [area, length] |
+| `enrich.route` | records to records | **crs**, **engine**, **profile**, **data_version**, **destination** [longitude, latitude] |
+| `spatial.isochrone` | records to records | **crs**, **engine** valhalla, **profile**, **data_version**, **minutes** (1-60) |
 | `spatial.buffer` | records to records | **crs**, **distance_m** per feature |
 | `spatial.coverage` | records to records | **crs**, **distance_m** for combined proximity |
 | `spatial.intersect` | records to records | **crs**, **mask** stage reference, **mask_crs** |

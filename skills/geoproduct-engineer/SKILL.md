@@ -66,6 +66,9 @@ preparing a report. Check outputs and evidence, explain gaps and distinguish pro
 
 ## Using the tools well
 
+For PDF quotes, check the [evidence rules](references/evidence-and-confidence.md).
+Inspect the cited page and table cells before using a figure.
+
 - **Data moves by handle.** Tools take and return `dataset_id` (`ds_…`, or `<run_id>/<stage_id>` for a pipeline stage's output), `source_id` and `run_id`, plus a preview of up to five items. Don't paste datasets back into tool calls.
 - **Read the whole result:** the summary line, the counts (a high `rejected` count means a format problem), the preview, and the `attribution` you must pass on.
 - **Avoid wasted calls.** Don't re-fetch a fetched source, re-geocode located records, query the same tags twice for one area, or poll a pipeline in a tight loop. Responses are cached, but the public services still count your requests.

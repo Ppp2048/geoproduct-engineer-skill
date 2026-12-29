@@ -86,7 +86,9 @@ def register_projects(server: MCPServer, state: ServerState, selected: Sequence[
     def plan_geographic_project(goal: str) -> str:
         tools = {"create_project_draft"}
         if "sources" in selected:
-            tools.add("register_source")
+            tools.update(("register_source", "fetch_source_data"))
+        if "records" in selected:
+            tools.add("create_dataset")
         if "pipelines" in selected:
             tools.update(("create_geo_pipeline", "run_geo_pipeline"))
         if "geography" in selected:

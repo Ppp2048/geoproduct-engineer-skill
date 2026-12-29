@@ -126,3 +126,5 @@ stages:
 The repository's `examples/pipelines/` includes `hospitals.yaml`, `commercial-buildings.yaml`,
 `transport.yaml`, `csv-enrich.yaml` and `overture-osm-crosscheck.yaml`. The cross-check
 requires the optional Overture extra and runs on synthetic data by default.
+
+PDF evidence comes from the MCP source workflow. Pipeline paths do not make a PDF a record input or verify inline quotes.

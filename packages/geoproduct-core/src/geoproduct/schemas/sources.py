@@ -159,6 +159,9 @@ class Evidence(Contract):
     locator: ShortText | None = None
     """Where in the source: a page, section, table row or feature id."""
     excerpt_check: ExcerptCheck = ExcerptCheck.not_checked
+    excerpt_page: int | None = Field(default=None, ge=1)
+    """First matching one-based PDF page, computed from the stored extraction."""
+    excerpt_reason: ShortText | None = None
     retrieved_at: AwareDatetime | None = None
     last_verified: AwareDatetime | None = None
     note: Text | None = None

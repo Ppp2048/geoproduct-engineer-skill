@@ -237,7 +237,7 @@ Keeping them apart means each can be installed, versioned and replaced on its ow
 | Area | Tools |
 |---|---|
 | Projects | `create_project_draft`, `answer_project_question`, `create_project`, `get_project`, `register_project_source`, `associate_source`, `acquire_source`, `get_acquisition_status` |
-| Sources | `register_source`, `fetch_source_data` |
+| Sources | `register_source`, `fetch_source_data` (optional PDF text, page matches and table candidates) |
 | Geography | `geocode`, `reverse_geocode`, `geocode_records`, `search_osm_features`, `get_building_footprints` |
 | Records | `create_dataset`, `normalize_records`, `deduplicate_entities`, `match_building_footprints`, `enrich_records`, `score_confidence` |
 | Quality and export | `validate_dataset`, `generate_quality_report`, `export_geo_dataset` |
@@ -464,7 +464,7 @@ For volume, point the providers at your own instance.
 - **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Live S3 performance and release-specific rights remain unverified.
 - **Providers.** Commercial providers and third-party provider plug-in loading remain open.
 - **Exports.** GeoJSON and CSV only.
-- **Research.** PDF text is not extracted, so evidence excerpts from PDFs remain `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
+- **Research.** [Optional PDF extraction](docs/onboarding.md#pdf-evidence) checks quotes on individual pages and flags simple table candidates. No OCR. Scans without text stay `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
 - **Single user.** The HTTP transport has no authentication, so it serves only loopback addresses. One workspace belongs to one user. The guard against running a run twice works within one process only.
 - **Scale.** Datasets are held in memory, and a stage may output at most 100,000 records by default. That suits datasets of thousands to tens of thousands of records.
 - **Testing.** The skill has been evaluated on a few cases, which did not yet separate it from a capable agent without it.

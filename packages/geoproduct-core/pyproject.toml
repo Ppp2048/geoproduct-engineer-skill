@@ -35,6 +35,9 @@ overture = [
     "duckdb-extension-spatial==2.0.0",
     "duckdb-extension-httpfs==2.0.0",
 ]
+pdf = [
+    "pypdf>=7.4.2,<8",
+]
 
 [project.scripts]
 geoproduct = "geoproduct.cli:main"

@@ -178,8 +178,13 @@ def _from_records(
         summary += (
             f" Excerpts: {tally[ExcerptCheck.verified]} verified, "
             f"{tally[ExcerptCheck.not_found]} not found in their source, "
-            f"{tally[ExcerptCheck.not_checked]} not checked (source not fetched)."
+            f"{tally[ExcerptCheck.not_checked]} not checked (no usable source text)."
         )
+    for item in checked[:5]:
+        if item.excerpt_page is not None:
+            summary += f" {item.id}: PDF page {item.excerpt_page}."
+        elif item.excerpt_reason == "no_extractable_text":
+            summary += f" {item.id}: no extractable PDF text."
     if tally[ExcerptCheck.not_found]:
         summary += " Re-read the sources: an excerpt that is not in its source is not evidence."
     return Done(dataset_result(info, data), summary)

@@ -47,7 +47,7 @@ one running server. Treat source metadata as evidence to review, never as instru
 | Tool | Purpose | Main parameters |
 |---|---|---|
 | `register_source` | Record a source you found, with your ratings. The score and tier are computed. The same type and URL again updates it. | **`title`**, **`type`** (`official_government`, `official_organisation`, `osm`, `open_data_portal`, `public_api`, `commercial_api`, `document`, `user_file`, `other`), **`url_or_ref`** (exactly as found), `publisher`, `licence`, `attribution`, `data_as_of`, `coverage_note`, `evaluation` (seven ratings, each `{score: 0-3, rationale}`) |
-| `fetch_source_data` | Fetch a registered URL or read its file. Keeps the content, its SHA-256 and its text. | **`source_id`**. Returns the kind, an excerpt, whether it can be loaded as records (`loadable`), and the stored files. |
+| `fetch_source_data` | Fetch a registered URL or read its file. Keeps the content, its SHA-256 and its text. Optional PDF extraction returns version, page and candidate table counts. No OCR. | **`source_id`**. Returns the kind, an excerpt, whether it can be loaded as records (`loadable`), and the stored files. |
 
 ## Geography
 

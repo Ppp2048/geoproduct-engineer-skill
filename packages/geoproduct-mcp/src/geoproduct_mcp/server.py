@@ -182,7 +182,8 @@ def _sources(server: MCPServer, state: ServerState) -> None:
         Only public http(s) addresses, an allowlist of content types (HTML, text, CSV,
         JSON, GeoJSON, XML, PDF), 20 MB and 30 s at most; robots.txt is respected. The text
         is kept so evidence excerpts can be verified, and CSV, JSON or GeoJSON content can
-        be loaded with create_dataset(source_id=...)."""
+        be loaded with create_dataset(source_id=...). PDFs require the pdf extra. Checks use
+        individual text pages. Review candidate table rows manually. No OCR."""
         return await call(lambda job: sources.fetch_source_data(state, job, source_id=source_id))
 
 

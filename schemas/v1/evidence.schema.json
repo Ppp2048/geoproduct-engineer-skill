@@ -77,6 +77,33 @@
       "$ref": "#/$defs/ExcerptCheck",
       "default": "not_checked"
     },
+    "excerpt_page": {
+      "anyOf": [
+        {
+          "minimum": 1,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Excerpt Page"
+    },
+    "excerpt_reason": {
+      "anyOf": [
+        {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Excerpt Reason"
+    },
     "retrieved_at": {
       "anyOf": [
         {

@@ -46,7 +46,8 @@ Never label an estimate or an inference as a fact: a reader treats facts as chec
 - **`excerpt_check`** is set by the server against the fetched text:
   - `verified`: found, ignoring case, spacing, curly quotes and dashes;
   - `not_found`: the fetched text does not contain it;
-  - `not_checked`: the source wasn't fetched, or is a PDF, whose text isn't extracted.
+  - `not_checked`: no usable source text, including image-only PDFs. Inspect `excerpt_reason`.
+  - For PDF matches keep the one-based `excerpt_page` and manual locator separate. A quote must occur on one page.
 
   A value you type into this field is replaced.
 

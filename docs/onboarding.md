@@ -61,7 +61,7 @@ python tools/start.py config generic /absolute/path/to/existing-workspace
 Replace generic with the selector below. Use an existing dedicated workspace.
 The command prints a snippet by default. Merge just the geoproduct entry in the
 client editor, preserve other settings and restart or reconnect. For a new
-project only, codex, claude-code and cursor also accept `--create` in the current
+project only, codex, claude-code, cursor and antigravity accept `--create` in the current
 project directory. Existing files are refused. Keep machine paths out of Git.
 If the installed server advertises groups, repeat `--group geography` or add
 other needed groups. Unsupported scoped requests fail. Groups limit discovery,
@@ -73,7 +73,7 @@ first and review [provider guidance](../README.md) before live lookups.
 | [Claude Code](https://code.claude.com/docs/en/mcp) | claude-code, project .mcp.json, approve the reviewed project server |
 | [Codex](https://developers.openai.com/codex/mcp) | codex, trusted project .codex/config.toml |
 | [Cursor](https://cursor.com/docs/context/mcp) | cursor, project .cursor/mcp.json |
-| [Antigravity](https://antigravity.google/docs/mcp) | antigravity, use the MCP manager’s config path |
+| [Antigravity](https://antigravity.google/docs/mcp) | antigravity, project .agents/mcp_config.json (discovery unverified) |
 | [Claude Desktop](https://modelcontextprotocol.io/docs/develop/connect-local-servers) | claude-desktop, edit the desktop developer configuration |
 | [DeepSeek-powered client](https://api-docs.deepseek.com/guides/tool_calls/) | Follow the host’s stdio instructions if supported. Model tool calling alone does not start a server. |
 | Generic MCP | generic, import command and args into a local stdio client |
@@ -91,13 +91,14 @@ Offline covers local computation after setup, not model availability.
 
 | Host | Setup | Skill discovery | Connect | List tools | Language to result | Pipeline | Errors | Permissions | Offline |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Claude Code | D | U | U | U | U | U | U | U | U |
-| Codex | D | U | U | U | U | U | U | U | U |
-| Cursor | D | U | U | U | U | U | U | U | U |
+| Claude Code | P | U | T | U | U | U | U | U | U |
+| Codex | P | T | T | T | U | T | U | U | T |
+| Cursor Agent CLI | P | U | T | T | U | U | T | P | U |
+| Cursor editor | D | U | U | U | U | U | U | U | U |
 | Antigravity | D | U | U | U | U | U | U | U | U |
 | Claude Desktop | D | U | U | U | U | U | U | U | U |
 | DeepSeek host | U | U | U | U | U | U | U | U | U |
-| Generic stdio SDK | T | – | T | T | U | U | U | U | T |
+| Generic stdio SDK | T | – | T | T | U | T | T | U | T |
 | CLI | T | – | – | – | P | T | T | P | T |
 
 Initial skill bytes fell from 16,707 to 11,616 in this checkout by moving
@@ -112,3 +113,73 @@ Count importlib.metadata.distributions() and sum file sizes under .venv after
 each sync. Bytecode, shared files and caches affect comparisons. Both demos
 exported five synthetic records with identical SHA-256. The MCP Python client
 initialized from the generic snippet and listed 21 tools.
+
+## Optional installed client checks
+
+Use a reviewed checkout containing both this helper and the scoped server
+(group support from PR 7). Sync the workspace first. Pass a trusted installed
+native executable. A Windows npm command wrapper is not the executable.
+
+```sh
+uv run python tools/check_host.py codex --binary /path/to/codex
+uv run python tools/check_host.py claude-code --binary /path/to/claude
+```
+
+The checks use disposable profiles and a temporary workspace. They do not
+request a model turn or configure a real provider. Installed clients may
+still use their own networking and system policy. Only use trusted builds.
+The Codex check uses the experimental app-server API. It installs a temporary
+skill copy, discovers it, lists ten geography and pipeline tools, geocodes a
+synthetic hospital and verifies five geometries in the exported fixture.
+The Claude Code check registers a local geography server and requires a
+connected status. It does not verify a Claude tool call or skill discovery.
+
+Observed on Windows with Codex CLI 0.180.0-alpha.5.1 and Claude Code 2.1.190.
+These are isolated profile checks, not interactive installs, model judgment,
+permission refusal or GUI tests. See the separate desktop and CLI trials below.
+
+## Desktop launch contracts and client trials
+
+Run `uv run pytest -q tests/test_desktop_launch.py` from a synced checkout.
+The Python MCP SDK starts the executable in each generated Cursor, Antigravity
+and Claude Desktop entry in a temporary workspace. The test checks discovery,
+an unknown-provider refusal, synthetic geocoding and an offline pipeline with
+five exported geometries. It checks file preservation for project configs and
+refusal to write a global Claude Desktop config. These are SDK results only.
+
+### Cursor Agent CLI
+
+On Windows, CLI 2026.12.23-045d656 ignored a project entry outside a Git
+workspace. The same file was discovered after Git initialization in a
+disposable directory. Use an existing trusted Git workspace. Run the following
+from its root with a reviewed geography-only server entry. Review the executable,
+arguments and workspace before approving that specific server.
+
+1. Run `agent mcp list`. A pending entry does not grant access.
+2. With permission, run `agent mcp enable geoproduct`.
+3. Run `agent mcp list-tools geoproduct`. Expect geocode, reverse_geocode,
+   geocode_records, search_osm_features and get_building_footprints.
+4. In a disposable trial, run `agent mcp disable geoproduct` after checking.
+
+Tool discovery was refused before approval and after disabling. The trial used
+a disposable CLI configuration and the scoped server. No Cursor editor session,
+model turn or Cursor-initiated tool invocation was tested.
+
+### Antigravity
+
+The [documented workspace path](https://antigravity.google/docs/mcp/) is
+`.agents/mcp_config.json`. Use `config antigravity WORKSPACE --create`
+from the intended project directory. Windows CLI 1.6.5 reported no configured
+servers for that file both with and without a Git root. Check the MCP Manager
+inside the intended workspace. Stop if the host does not list GeoProduct.
+Do not assume a working connection or silently change the global configuration.
+
+### Claude Desktop
+
+Preview with `config claude-desktop WORKSPACE`. With explicit permission,
+merge only the geoproduct entry using the desktop developer settings. Restart
+the client, inspect the local server status and confirm tool names before use.
+For an offline check ask it to call geocode with provider fixture and text
+"Sample General Hospital". Expect a synthetic match. Do not authorize a live
+provider as a fallback. The desktop application was detected on Windows.
+Its profile was left unchanged and no desktop connection was demonstrated.

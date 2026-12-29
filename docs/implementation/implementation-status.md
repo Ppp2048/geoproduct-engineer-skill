@@ -322,5 +322,10 @@ Save the resulting JSON after each answer. Once no questions remain, run
 [Local routing and setup](../onboarding.md) exercised on Windows with core-only
 fixtures, repeat sync and generic stdio discovery. Offline tests cover task
 selection, unavailable modes, permission conflicts, configuration preservation
-and one-shot QA. Named clients still require installation, discovery, refusal
-and task-to-artifact trials. No universal host autodetection or model dependency.
+and one-shot QA. The [client trials](../onboarding.md#desktop-launch-contracts-and-client-trials)
+verified a Codex app-server fixture pipeline, Claude Code connection and Cursor
+Agent CLI approval, discovery and disable behavior. These trials used scoped
+discovery. SDK tests exercised three desktop launch configurations through
+export. Antigravity CLI did not list the workspace entry. Desktop applications
+and natural-language model turns remain unverified. No universal autodetection
+or additional model dependency.

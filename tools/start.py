@@ -297,6 +297,7 @@ def main() -> int:
             paths = {
                 "claude-code": ".mcp.json",
                 "cursor": ".cursor/mcp.json",
+                "antigravity": ".agents/mcp_config.json",
                 "codex": ".codex/config.toml",
             }
             if args.host not in paths:

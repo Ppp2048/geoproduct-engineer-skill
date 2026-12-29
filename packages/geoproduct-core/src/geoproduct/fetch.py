@@ -31,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from html.parser import HTMLParser
 from multiprocessing.connection import wait
+from pathlib import Path
 from typing import Any, Final
 from urllib.parse import urljoin, urlsplit
 from urllib.robotparser import RobotFileParser
@@ -39,6 +40,7 @@ import httpcore2
 import httpx2
 
 from geoproduct.errors import GeoProductError
+from geoproduct.pdf_evidence import PdfInfo, extract_pdf
 from geoproduct.schemas.errors import ErrorCode, GeoError
 
 MAX_FETCH_BYTES: Final = 20 * 1024 * 1024
@@ -96,7 +98,8 @@ class Fetched:
     sha256: str
     retrieved_at: datetime
     text: str | None
-    """Plain text for checking excerpts; ``None`` for PDFs, whose text is not extracted."""
+    """Plain text for excerpt checks, with PDF pages separated by form feeds."""
+    pdf: PdfInfo | None = None
 
 
 @dataclass(frozen=True)
@@ -251,14 +254,30 @@ def _fetch_worker(
     user_agent: str,
     max_bytes: int,
     timeout_s: float,
-    url: str,
+    url: str | Path,
     respect_robots: bool,
 ) -> None:
     payload: dict[str, Any]
     try:
-        result = Fetcher(user_agent, max_bytes=max_bytes, timeout_s=timeout_s)._fetch_in_process(
-            url, respect_robots=respect_robots
-        )
+        fetcher = Fetcher(user_agent, max_bytes=max_bytes, timeout_s=timeout_s)
+        if isinstance(url, Path):
+            with url.open("rb") as stream:
+                body = stream.read(max_bytes + 1)
+            if len(body) > max_bytes:
+                raise GeoProductError(ErrorCode.too_large, "PDF exceeds the fetch limit.")
+            text, info = extract_pdf(body)
+            result = Fetched(
+                str(url),
+                "application/pdf",
+                "pdf",
+                body,
+                hashlib.sha256(body).hexdigest(),
+                datetime.now(UTC),
+                text,
+                info,
+            )
+        else:
+            result = fetcher._fetch_in_process(url, respect_robots=respect_robots)
         with open(result_path, "wb") as handle:
             handle.write(result.body)
         payload = {
@@ -268,6 +287,7 @@ def _fetch_worker(
             "sha256": result.sha256,
             "retrieved_at": result.retrieved_at.isoformat(),
             "text": result.text,
+            **({"pdf": result.pdf.model_dump()} if result.pdf else {}),
         }
     except GeoProductError as exc:
         payload = {"error": exc.error.model_dump(mode="json")}
@@ -309,7 +329,7 @@ class _FetchOperation:
     error: BaseException | None = None
 
 
-def _read_result(result_path: str, max_bytes: int) -> Fetched:
+def _read_result(result_path: str, max_bytes: int, local_pdf: Path | None = None) -> Fetched:
     """Accept only a complete, bounded, typed payload with a matching body digest."""
     with open(result_path + ".json", "rb") as handle:
         # JSON escaping can use six bytes per character; leave room for metadata.
@@ -330,15 +350,23 @@ def _read_result(result_path: str, max_bytes: int) -> Fetched:
             details=error.details,
             hint=error.hint,
         )
+    pdf = PdfInfo.model_validate(value.pop("pdf")) if "pdf" in value else None
     strings = {"url", "content_type", "kind", "sha256", "retrieved_at"}
     if set(value) != strings | {"text"} or not all(isinstance(value[key], str) for key in strings):
         raise ValueError("invalid fetch metadata fields")
     if not (value["text"] is None or isinstance(value["text"], str)):
         raise ValueError("invalid fetch text")
-    check_url(value["url"])
+    if local_pdf is None:
+        check_url(value["url"])
+    elif value["url"] != str(local_pdf) or value["kind"] != "pdf":
+        raise ValueError("mismatched local PDF")
     if _kind(value["content_type"], value["url"]) != value["kind"]:
         raise ValueError("invalid fetch content type")
-    if (value["text"] is None) != (value["kind"] == "pdf"):
+    if (pdf is not None) != (value["kind"] == "pdf"):
+        raise ValueError("invalid PDF metadata")
+    if pdf is not None:
+        pdf.check(value["text"])
+    elif value["text"] is None:
         raise ValueError("invalid fetch text kind")
     retrieved_at = datetime.fromisoformat(value["retrieved_at"])
     if retrieved_at.tzinfo is None:
@@ -355,6 +383,7 @@ def _read_result(result_path: str, max_bytes: int) -> Fetched:
         sha256=value["sha256"],
         retrieved_at=retrieved_at,
         text=value["text"],
+        pdf=pdf,
     )
 
 
@@ -405,7 +434,26 @@ class Fetcher:
         retains a slot until it returns. Production networking uses the guarded child.
         """
         deadline = time.monotonic() + self.timeout_s
+        if not isinstance(url, str):
+            raise ValueError("Expected URL")
         check_url(url)
+        return self._wait_for_result(url, respect_robots, cancelled, deadline)
+
+    def read_pdf(self, path: Path, *, cancelled: Callable[[], bool] | None = None) -> Fetched:
+        """Read an already workspace-authorized PDF in the same bounded child."""
+        if self._transport is not None or not isinstance(path, Path):
+            raise ValueError("Local PDF reading requires a path and no transport")
+        return self._wait_for_result(
+            path, False, cancelled, time.monotonic() + min(self.timeout_s, TIMEOUT_S)
+        )
+
+    def _wait_for_result(
+        self,
+        url: str | Path,
+        respect_robots: bool,
+        cancelled: Callable[[], bool] | None,
+        deadline: float,
+    ) -> Fetched:
         operation = _FetchOperation()
 
         def check() -> float:
@@ -446,7 +494,7 @@ class Fetcher:
         self,
         operation: _FetchOperation,
         deadline: float,
-        url: str,
+        url: str | Path,
         respect_robots: bool,
         slots: threading.BoundedSemaphore,
     ) -> None:
@@ -459,7 +507,7 @@ class Fetcher:
         try:
             if stopped():
                 return
-            if self._transport is not None:
+            if self._transport is not None and isinstance(url, str):
                 operation.result = self._fetch_in_process(url, respect_robots=respect_robots)
                 return
             ctx = multiprocessing.get_context("spawn")
@@ -491,7 +539,9 @@ class Fetcher:
                         return
                     if process.exitcode != 0:
                         raise ValueError("fetch worker exited unexpectedly")
-                    operation.result = _read_result(result_path, self.max_bytes)
+                    operation.result = _read_result(
+                        result_path, self.max_bytes, url if isinstance(url, Path) else None
+                    )
                     return
         except GeoProductError as exc:
             operation.error = exc
@@ -594,6 +644,9 @@ class Fetcher:
                 hint="Accepted: HTML, plain text, CSV, JSON, GeoJSON, XML and PDF.",
             )
         body = page.body
+        text, info = (
+            extract_pdf(body) if kind == "pdf" else (plain_text(body, kind, page.charset), None)
+        )
         return Fetched(
             url=url,
             content_type=content_type or "application/octet-stream",
@@ -601,7 +654,8 @@ class Fetcher:
             body=body,
             sha256=hashlib.sha256(body).hexdigest(),
             retrieved_at=datetime.now(UTC),
-            text=plain_text(body, kind, page.charset),
+            text=text,
+            pdf=info,
         )
 
     def _check_robots(self, client: httpx2.Client, url: str) -> None:

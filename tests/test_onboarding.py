@@ -168,3 +168,16 @@ def test_partial_overture_install(monkeypatch: pytest.MonkeyPatch) -> None:
     assert api["doctor"]()["overture"]["missing"] == ["duckdb_extension_httpfs"]
     plan = api["route"]("Collect Overture", {}, set())
     assert any("extra overture" in blocker for blocker in plan["blockers"])
+
+
+def test_pdf_route_respects_offline_and_discovery() -> None:
+    route = api["route"]
+    tools = {"register_source", "fetch_source_data", "create_dataset"}
+    remote = {"input": "https://example.org/report.pdf"}
+    assert "external_services" in route("Check a PDF", remote, tools)["questions"]
+    plan = route("Verify PDF offline", remote, tools)
+    assert any("local copy" in message for message in plan["blockers"])
+    assert plan["executed"] is False
+    assert route("Explain PDF extraction", {}, tools)["intent"] == "advice"
+    assert route("Read a PDF", {}, tools)["intent"] == "pdf"
+    assert "tools/list" in route("Read a PDF", {}, set())["blockers"][-1]

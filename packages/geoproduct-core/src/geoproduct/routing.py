@@ -27,6 +27,7 @@ ASK = {
 INTENTS = (
     "advice",
     "overture",
+    "pdf",
     "validate",
     "geocode",
     "buffer",
@@ -71,6 +72,7 @@ def route(
     patterns = (
         ("advice", r"^(explain|describe|what is|how (?:can|do|would) i)\b"),
         ("project", r"\b(?:create|start|plan|set up) (?:an? |my )?(?:\w+ ){0,3}project\b"),
+        ("pdf", r"\b(?:extract|verify|check|read|fetch|quote)\b.*\bpdfs?\b"),
         ("overture", r"\boverture\b"),
         ("research", r"\b(research|nationwide|national inventory|cross-check)\b"),
         ("recurring", r"\b(repeat|recurring|daily|weekly|monthly|pipeline|scheduled)\b"),
@@ -102,6 +104,18 @@ def route(
             ["mcp:create_project_draft"] if "create_project_draft" in tools else ["cli:plan"]
         )
         reason = "Confirm inferred answers before creating a persistent project."
+    elif kind == "pdf":
+        needed = ["input"]
+        components = ["mcp:register_source", "mcp:fetch_source_data", "mcp:create_dataset"]
+        reason = "Check evidence on one PDF page at a time. Review table candidates manually."
+        if importlib.util.find_spec("pypdf") is None:
+            missing.append("Review server setup: uv sync --locked --all-packages --extra pdf.")
+        if str(known.get("input", "")).lower().startswith(("https://", "http://")):
+            if offline:
+                missing.append("Offline PDF checks require an approved local copy.")
+            elif known.get("external_services") != "allowed":
+                needed.append("external_services")
+                missing.append("External lookup needs explicit permission.")
     elif kind == "overture":
         providers = ["overture"]
         components = ["pipeline"]

@@ -370,3 +370,13 @@ without activating built-in provider runtimes. Windows tests exercise imports
 in fresh processes, concurrent lookup, initialization failure and the MCP plan
 estimate. This also covers Overture discovery and preflight. Live service
 availability and latency improvements are outside these tests.
+
+## Task 2 - PDF evidence (Phases 4, 5 and 12)
+
+Implemented for source fetching and inline MCP evidence checks. Offline fixtures
+cover text, first matching page, no cross-page matches, table candidates, scans,
+tampered copies, malformed and encrypted inputs, missing dependencies, cancellation,
+limits and a rejected refresh. The CLI planner and project prompt share the PDF route.
+The optional dependency is separate from the base installation.
+Real reports, provider availability and table accuracy remain unverified.
+OCR, automatic row ingestion and CLI-only quote verification are out of scope.

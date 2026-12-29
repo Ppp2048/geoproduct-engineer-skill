@@ -55,6 +55,8 @@ jobs:
       - run: uv sync --locked
       # Live-service tests are opt-in (GEOPRODUCT_LIVE_TESTS=1) and never run here.
       - run: uv run pytest
+      - name: Exercise optional PDF evidence with synthetic documents
+        run: uv run --locked --all-packages --extra pdf pytest -q packages/geoproduct-mcp/tests/test_pdf_evidence.py
 
   package:
     name: Build and check the packages

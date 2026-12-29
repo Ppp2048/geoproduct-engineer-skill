@@ -86,3 +86,5 @@ For Overture results, preserve release, theme, GERS identifiers, attribution
 and contributor notices. Keep source confidence distinct from calculated
 scores. Full intersecting geometries can extend beyond the requested box.
 Label Sample Town outputs synthetic. Never present them as real observations.
+
+Preserve the source digest and matching page for PDF excerpts. Disclose missing text and uncertain table structure.

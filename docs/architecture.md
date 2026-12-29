@@ -489,3 +489,26 @@ publication and replay to core. Query by request ID after completion or interrup
 Status reads may wait for an operation lock. They inspect lifecycle records without
 performing recovery or independently validating artifact bytes. There is no background
 scheduler, remote tenant isolation or automatic dataset conversion.
+
+## PDF evidence boundary
+
+The optional pypdf import occurs inside PDF extraction. Production HTTP responses
+and workspace-authorized local PDF files use the supervised fetch worker. Admission,
+reading, parsing and result receipt share the default 30-second fetch budget.
+The 20 MiB input cap is enforced before parsing. Further limits are 500 pages,
+2 million extracted characters and 5,000 candidate rows. These are output limits,
+not hard limits on parser memory. Workspace path authorization and journaled disk
+publication sit outside the worker deadline. The trusted offline mock stays in-process.
+
+One publication includes content.pdf, text.txt, fetch.json and source.json.
+Form feeds separate pages, including empty pages. Image-only documents replace
+prior text with an empty file. The metadata stores source and text digests, parser
+name and version, page count and candidate tables. A table requires consecutive
+lines with the same 2 to 32 columns separated by tabs, repeated spaces or pipes.
+Positioned cells, complex layouts and reading order can be missed or misread.
+
+Excerpt checks verify stored PDF and text digests, then search each page using
+the HTML normalization. The first matching page is one-based. This verifies
+text presence only. The single-user workspace remains trusted. Hashes do not
+authenticate coordinated changes to records and files. Readers lack snapshot
+isolation during a refresh. Re-fetch legacy PDFs to generate this evidence.

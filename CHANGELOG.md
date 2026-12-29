@@ -4,6 +4,10 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Added optional PDF evidence via the core `pdf` extra. A positive match keeps
+  `verified` and adds the first matching page. Image-only PDFs remain unchecked.
+  Local PDFs now share the 20 MiB fetch cap. Existing PDFs need a fresh fetch.
+
 - Added the projects MCP group, eight tools and a shared planning prompt.
   Drafts require confirmed answers before persistence. Network access requires explicit approval.
 

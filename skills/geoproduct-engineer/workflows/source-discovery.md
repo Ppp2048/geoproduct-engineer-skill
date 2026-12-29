@@ -12,7 +12,7 @@ Finding sources is your job; the server only records and checks them. The aim is
 | `osm` | Presence and geometry of mapped features | Uneven coverage and tagging; not an authority on official status |
 | `public_api` | Services such as geocoders, transit feeds and registries with an API | Terms of use, rate limits, and whether results may be stored |
 | `commercial_api` | Licensed data, only when the user has an agreement | Storage and redistribution restrictions; never a mandatory dependency |
-| `document` | Reports, plans, annual reports, PDFs | Dated figures; excerpts are needed; PDF text isn't extracted, so excerpts stay `not_checked` |
+| `document` | Reports, plans, annual reports, PDFs | Dated figures; excerpts are needed; check text with the optional PDF extra. Scans need manual review |
 | `user_file` | Data the user supplies | Unknown provenance; ask where it came from and how old it is |
 | `other` | Anything else lawful | Justify the rating carefully |
 

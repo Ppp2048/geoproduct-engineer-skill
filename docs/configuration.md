@@ -168,7 +168,7 @@ The skill tells the agent how to research, match and validate; the MCP server (a
 |---|---|
 | Files | Reads and writes inside the workspace; reads from and exports to `GEOPRODUCT_ALLOWED_DIRS` and `--allow` folders. Path traversal and links pointing outside are refused. |
 | Provider endpoints | Configured Nominatim and Overpass endpoints and opt-in Overture public S3 scans. |
-| `fetch_source_data` | `http` and `https` URLs on public addresses only: private, loopback, link-local and other special addresses are refused at connection time, after DNS resolution and on every redirect, as are IPv6 addresses that carry one (IPv4-mapped, NAT64 `64:ff9b::/96`, IPv4-compatible). It honours `robots.txt`, accepts HTML, text, CSV, JSON, GeoJSON, XML and PDF (evidence excerpts can be checked against all of them except PDF, whose text is not extracted), and stops at 20 MB, 30 seconds and 5 redirects. |
+| `fetch_source_data` | `http` and `https` URLs on public addresses only: private, loopback, link-local and other special addresses are refused at connection time, after DNS resolution and on every redirect, as are IPv6 addresses that carry one (IPv4-mapped, NAT64 `64:ff9b::/96`, IPv4-compatible). It honours `robots.txt`, accepts HTML, text, CSV, JSON, GeoJSON, XML and PDF (PDF text checks require the [pdf extra](onboarding.md#pdf-evidence), including for local reports), and stops at 20 MB, 30 seconds and 5 redirects. |
 | Large workloads | A pipeline estimated at more than 25 external requests, or with no upper bound, needs `confirm: true` (see `run_geo_pipeline`), and so does `geocode_records` on more than 25 records with an online geocoder. |
 
 ## Workspace layout

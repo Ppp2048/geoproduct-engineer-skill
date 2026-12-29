@@ -12,8 +12,10 @@ if TYPE_CHECKING:
 
     from geoproduct.providers.http import HttpClient, Throttle
 from geoproduct.errors import GeoProductError
+from geoproduct.providers import overture_settings
 from geoproduct.providers.base import Capability, Provider, ProviderInfo, unsupported_capability
-from geoproduct.providers.catalog import fixture_info
+from geoproduct.providers.catalog import fixture_info, overture_info
+from geoproduct.providers.settings import HttpSettings
 from geoproduct.schemas import ErrorCode
 from geoproduct.workspace import Workspace
 
@@ -21,7 +23,7 @@ from geoproduct.workspace import Workspace
 class ProviderRegistry:
     def __init__(self, providers: Iterable[Provider] = ()) -> None:
         self._providers: dict[str, Provider] = {}
-        self._pending: dict[str, tuple[ProviderInfo, Callable[[], Provider]]] = {}
+        self._pending: dict[str, tuple[Callable[[], ProviderInfo], Callable[[], Provider]]] = {}
         self._lock = RLock()
         for provider in providers:
             self.add(provider)
@@ -37,9 +39,15 @@ class ProviderRegistry:
             self._providers[name] = provider
 
     def _defer(self, info: ProviderInfo, factory: Callable[[], Provider]) -> None:
+        self._defer_described(lambda: info, factory)
+
+    def _defer_described(
+        self, describe: Callable[[], ProviderInfo], factory: Callable[[], Provider]
+    ) -> None:
         with self._lock:
-            self._reserve(info.name)
-            self._pending[info.name] = (info, factory)
+            name = describe().name
+            self._reserve(name)
+            self._pending[name] = (describe, factory)
 
     def get(self, name: str) -> Provider:
         # One instance per registry keeps a single throttle across concurrent calls.
@@ -47,7 +55,8 @@ class ProviderRegistry:
             if name in self._providers:
                 return self._providers[name]
             if name in self._pending:
-                info, factory = self._pending[name]
+                describe, factory = self._pending[name]
+                info = describe()
                 provider = factory()
                 if provider.info != info:
                     raise ValueError(f"Provider metadata changed during initialization: {name}")
@@ -64,14 +73,14 @@ class ProviderRegistry:
     def describe(self, name: str) -> ProviderInfo:
         """Return a detached description without activating a built-in."""
         with self._lock:
-            info = self._pending[name][0] if name in self._pending else self.get(name).info
+            info = self._pending[name][0]() if name in self._pending else self.get(name).info
             return info.model_copy(deep=True)
 
     def require_info(self, name: str, capability: Capability) -> ProviderInfo:
         """Check a planned use without creating clients or loading provider data."""
         with self._lock:
             if name in self._pending:
-                info = self._pending[name][0]
+                info = self._pending[name][0]()
                 if capability not in info.capabilities:
                     raise unsupported_capability(name, capability)
             else:
@@ -108,6 +117,19 @@ class ProviderRegistry:
 def default_providers() -> ProviderRegistry:
     """The providers that work offline, with no configuration."""
 
+    return _local_providers(HttpSettings(), {}, None)
+
+
+def _local_providers(
+    settings: HttpSettings, env: Mapping[str, str], workspace: Workspace | None
+) -> ProviderRegistry:
+    catalog = overture_settings.from_env(env)
+
+    def overture() -> Provider:
+        from geoproduct.providers.overture import OvertureProvider
+
+        return OvertureProvider(settings, catalog, workspace)
+
     def fixture() -> Provider:
         from geoproduct.providers.fixture import FixtureProvider
 
@@ -115,6 +137,7 @@ def default_providers() -> ProviderRegistry:
 
     registry = ProviderRegistry()
     registry._defer(fixture_info(), fixture)
+    registry._defer_described(lambda: overture_info(catalog), overture)
     return registry
 
 
@@ -124,14 +147,13 @@ def builtin_providers(
     *,
     transport: httpx2.BaseTransport | None = None,
 ) -> ProviderRegistry:
-    """The fixture plus the live OpenStreetMap providers, configured from the environment.
+    """Fixture, optional Overture and live OSM providers configured from the environment.
 
     Nothing is sent over the network until a stage or tool calls a live provider. Without
     ``GEOPRODUCT_USER_AGENT`` the public endpoints are listed but not usable. ``transport``
     replaces the network in tests.
     """
     from geoproduct.providers import nominatim_settings, overpass_settings
-    from geoproduct.providers.settings import HttpSettings
 
     env = os.environ if env is None else env
     settings = HttpSettings.from_env(env, workspace)
@@ -158,7 +180,7 @@ def builtin_providers(
             client, endpoint=interpreter, timeout_s=timeout, user_agent_set=agent
         )
 
-    registry = default_providers()
+    registry = _local_providers(settings, env, workspace)
     registry._defer(nominatim_settings.describe(url, rate, agent), geocoder)
     registry._defer(overpass_settings.describe(interpreter, timeout, agent), features)
     return registry

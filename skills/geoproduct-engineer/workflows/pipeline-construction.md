@@ -2,6 +2,12 @@
 
 A pipeline is a declarative spec of registered stages. It runs in the background, checkpoints every stage, retries what is safe to retry, resumes after failures, and leaves a run record that shows how the data was made. Write one when work will be repeated, is long, or must be reproducible.
 
+For an Overture and OSM cross-check, constrain both inputs to the same feature class
+and bbox. Pin the Overture release and verify theme terms. Use `combine.records` then
+`resolve.deduplicate`. Set `same_category: false` only after verifying equivalent
+categories across taxonomies. Review possible duplicates and conflicting site IDs.
+Use `collect.buildings` with the same release for `match.buildings`.
+
 ## Steps
 
 1. **Settle the method first.** Explore with direct tool calls until you know the sources, tags, thresholds and rules. A pipeline encodes decisions; it doesn't make them.

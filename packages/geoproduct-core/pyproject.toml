@@ -29,6 +29,13 @@ dependencies = [
     "shapely>=2.2,<3",
 ]
 
+[project.optional-dependencies]
+overture = [
+    "duckdb==2.0.0",
+    "duckdb-extension-spatial==2.0.0",
+    "duckdb-extension-httpfs==2.0.0",
+]
+
 [project.scripts]
 geoproduct = "geoproduct.cli:main"
 

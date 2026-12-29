@@ -76,3 +76,10 @@ Each source, its tier, its licence, and the attribution the user must display.
 ## Method and limits
 Assumptions, inclusion rules, what was not checked, and what was not executed (in CLI or method-only mode).
 ```
+
+### Overture handoff
+
+For Overture results, preserve release, theme, GERS identifiers, attribution
+and contributor notices. Keep source confidence distinct from calculated
+scores. Full intersecting geometries can extend beyond the requested box.
+Label Sample Town outputs synthetic. Never present them as real observations.

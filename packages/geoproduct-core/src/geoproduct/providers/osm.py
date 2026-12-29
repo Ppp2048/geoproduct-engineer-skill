@@ -16,11 +16,10 @@ from shapely.geometry.base import BaseGeometry
 from geoproduct.geo.coordinates import validate_geometry, validate_position
 from geoproduct.geo.shapes import from_shape
 from geoproduct.providers.base import BuildingFootprint
+from geoproduct.providers.catalog import ATTRIBUTION as ATTRIBUTION
+from geoproduct.providers.catalog import COPYRIGHT_URL as COPYRIGHT_URL
+from geoproduct.providers.catalog import LICENCE as LICENCE
 from geoproduct.schemas import Address, LocationKind, Record
-
-LICENCE: Final = "ODbL-1.0"
-ATTRIBUTION: Final = "© OpenStreetMap contributors"
-COPYRIGHT_URL: Final = "https://www.openstreetmap.org/copyright"
 
 CATEGORY_KEYS: Final = (
     "amenity",

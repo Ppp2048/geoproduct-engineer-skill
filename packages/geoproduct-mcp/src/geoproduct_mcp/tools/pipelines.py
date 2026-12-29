@@ -125,8 +125,7 @@ def estimate(
         name = getattr(planned.params, "provider", None)
         if planned.id in skip or not isinstance(name, str):
             continue
-        provider = state.providers.get(name)
-        info = provider.info
+        info = state.providers.describe(name)
         if not info.configured:
             note = f"Stage '{planned.id}': provider '{name}' is not configured."
             warnings.append(f"{note} {info.status_note or ''}".strip())
@@ -271,7 +270,7 @@ def run_geo_pipeline(
         calls, _ = estimate(state, state.runner.plan(new_spec))
     for stage in calls.stages:
         if capability := STAGE_CAPABILITY.get(stage.uses):
-            state.providers.require(stage.provider, capability)
+            state.providers.require_info(stage.provider, capability)
     if run_id is None:
         # Recorded only once the providers are known to work (audit GP-06).
         run_id = _pending_run(state, new_spec).run_id

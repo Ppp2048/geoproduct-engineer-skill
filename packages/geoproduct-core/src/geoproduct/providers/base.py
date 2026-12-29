@@ -159,9 +159,13 @@ class Provider(ABC):
         raise self.unsupported_error(Capability.buildings)
 
     def unsupported_error(self, capability: Capability) -> GeoProductError:
-        return GeoProductError(
-            ErrorCode.capability_unsupported,
-            f"Provider '{self.info.name}' does not support {capability.value}.",
-            details={"provider": self.info.name, "capability": capability.value},
-            hint="Choose a provider that lists this capability.",
-        )
+        return unsupported_capability(self.info.name, capability)
+
+
+def unsupported_capability(name: str, capability: Capability) -> GeoProductError:
+    return GeoProductError(
+        ErrorCode.capability_unsupported,
+        f"Provider '{name}' does not support {capability.value}.",
+        details={"provider": name, "capability": capability.value},
+        hint="Choose a provider that lists this capability.",
+    )

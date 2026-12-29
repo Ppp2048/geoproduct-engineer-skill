@@ -329,3 +329,11 @@ discovery. SDK tests exercised three desktop launch configurations through
 export. Antigravity CLI did not list the workspace entry. Desktop applications
 and natural-language model turns remain unverified. No universal autodetection
 or additional model dependency.
+
+## Phase 12 - provider loading
+
+[Registry discovery and preflight](../provider-loading.md) now validate settings
+without activating built-in provider runtimes. Windows tests exercise imports
+in fresh processes, concurrent lookup, initialization failure and the MCP plan
+estimate. This covers fixture, Nominatim and Overpass only. Live service
+availability and latency improvements are outside these tests.

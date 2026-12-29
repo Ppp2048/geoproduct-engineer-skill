@@ -11,7 +11,7 @@ same query until the cache expires.
 """
 
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from typing import Any, Final
 
 import shapely
@@ -23,48 +23,32 @@ from geoproduct.providers import osm
 from geoproduct.providers.base import (
     BuildingFootprint,
     BuildingQuery,
-    Capability,
     FeatureQuery,
     Provider,
     ProviderInfo,
     ProviderResult,
     TagValue,
-    UsagePolicy,
 )
 from geoproduct.providers.http import (
-    ENV_USER_AGENT,
     ClientFactory,
     HttpResult,
     Throttle,
     same_host,
 )
-from geoproduct.providers.http import endpoint_from_env as _endpoint
-from geoproduct.schemas import Area, ErrorCode, Record, SourceType
+from geoproduct.providers.overpass_settings import DEFAULT_TIMEOUT_S as DEFAULT_TIMEOUT_S
+from geoproduct.providers.overpass_settings import ENV_TIMEOUT as ENV_TIMEOUT
+from geoproduct.providers.overpass_settings import ENV_URL as ENV_URL
+from geoproduct.providers.overpass_settings import PUBLIC_URL as PUBLIC_URL
+from geoproduct.providers.overpass_settings import TERMS_URL as TERMS_URL
+from geoproduct.providers.overpass_settings import describe
+from geoproduct.providers.overpass_settings import endpoint_from_env as endpoint_from_env
+from geoproduct.providers.overpass_settings import timeout_from_env as timeout_from_env
+from geoproduct.schemas import Area, ErrorCode, Record
 
-ENV_URL: Final = "GEOPRODUCT_OVERPASS_URL"
-ENV_TIMEOUT: Final = "GEOPRODUCT_OVERPASS_TIMEOUT_S"
-PUBLIC_URL: Final = "https://overpass-api.de/api/interpreter"
-DEFAULT_TIMEOUT_S: Final = 90
-TERMS_URL: Final = "https://wiki.openstreetmap.org/wiki/Overpass_API#Public_Overpass_API_instances"
 MAX_POLYGON_POINTS: Final = 1000
 """Area polygons with more points are queried by their bounding box and filtered locally."""
 
 _REGEX_SPECIAL = re.compile(r"([.^$*+?()\[\]{}|\\])")
-
-
-def endpoint_from_env(env: Mapping[str, str]) -> str:
-    return _endpoint(env, ENV_URL, PUBLIC_URL)
-
-
-def timeout_from_env(env: Mapping[str, str]) -> int:
-    text = env.get(ENV_TIMEOUT, "").strip()
-    if not text:
-        return DEFAULT_TIMEOUT_S
-    if not text.isdigit() or not 10 <= int(text) <= 900:
-        raise GeoProductError(
-            ErrorCode.invalid_input, f"{ENV_TIMEOUT} must be a whole number from 10 to 900."
-        )
-    return int(text)
 
 
 def quote(text: str) -> str:
@@ -179,31 +163,7 @@ class OverpassProvider(Provider):
         self.endpoint = endpoint
         self.public = same_host(endpoint, PUBLIC_URL)
         self.timeout_s = timeout_s
-        configured = user_agent_set or not self.public
-        self._info = ProviderInfo(
-            name="overpass",
-            title="Overpass API (OpenStreetMap features)",
-            capabilities=[Capability.features, Capability.buildings],
-            source_type=SourceType.osm,
-            licence=osm.LICENCE,
-            attribution=f"{osm.ATTRIBUTION} ({osm.COPYRIGHT_URL})",
-            endpoint=endpoint,
-            network=True,
-            policy=UsagePolicy(
-                max_requests_per_second=1.0,
-                max_concurrency=1,
-                bulk_allowed=True,
-                requires_user_agent=self.public,
-                terms_url=TERMS_URL if self.public else None,
-                notes=f"One query at a time, each limited to {timeout_s} s on the server. "
-                "Results are cached in the workspace.",
-            ),
-            settings=[ENV_USER_AGENT, ENV_URL, ENV_TIMEOUT],
-            configured=configured,
-            status_note=None
-            if configured
-            else f"The public instance requires an identifying {ENV_USER_AGENT}.",
-        )
+        self._info = describe(self.endpoint, timeout_s, user_agent_set)
         self.client = client_factory("overpass", Throttle(1.0, 1))
 
     @property

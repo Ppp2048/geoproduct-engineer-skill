@@ -229,7 +229,7 @@ class HttpClient:
                     headers=headers,
                     timeout=self.settings.timeout_s,
                     follow_redirects=False,
-                    trust_env=self.provider != "routing",
+                    trust_env=self.provider not in ("routing", "stac"),
                     transport=self._transport,
                 )
             return self._client

@@ -180,8 +180,15 @@ def builtin_providers(
             client, endpoint=interpreter, timeout_s=timeout, user_agent_set=agent
         )
 
-    from geoproduct.providers import routing_settings
-    from geoproduct.providers.catalog import routing_info
+    from geoproduct.providers import routing_settings, stac_settings
+    from geoproduct.providers.catalog import routing_info, stac_info
+
+    stac_config = stac_settings.from_env(env)
+
+    def stac() -> Provider:
+        from geoproduct.providers.stac import StacProvider
+
+        return StacProvider(stac_config, settings, transport)
 
     config = routing_settings.from_env(env)
 
@@ -192,6 +199,7 @@ def builtin_providers(
 
     registry = _local_providers(settings, env, workspace)
     registry._defer(routing_info(config), routing)
+    registry._defer_described(lambda: stac_info(stac_config), stac)
     registry._defer(nominatim_settings.describe(url, rate, agent), geocoder)
     registry._defer(overpass_settings.describe(interpreter, timeout, agent), features)
     return registry

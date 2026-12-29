@@ -68,3 +68,28 @@ def routing_info(config: dict[str, str]) -> ProviderInfo:
             else f"{config['engine']} / {config['profile']} / declared {config['data_version']}"
         ),
     )
+
+
+def stac_info(config: dict[str, str]) -> ProviderInfo:
+    from geoproduct.providers.stac_settings import EXTRA, KEYS, installed
+
+    ready = installed()
+    return ProviderInfo(
+        name="stac",
+        title="Operator-approved STAC catalogue",
+        network=True,
+        capabilities=[Capability.raster],
+        endpoint=config["url"] or None,
+        configured=ready and all(config.values()),
+        settings=KEYS,
+        licence=config["licence"] or None,
+        attribution=config["attribution"] or None,
+        policy=UsagePolicy(max_requests_per_second=5),
+        status_note=EXTRA
+        if not ready
+        else (
+            "Set all five STAC settings."
+            if not all(config.values())
+            else "Approved collection: " + config["collection"]
+        ),
+    )

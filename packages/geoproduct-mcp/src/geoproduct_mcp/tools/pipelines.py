@@ -36,6 +36,8 @@ STAGE_CAPABILITY = {
     "collect.features": Capability.features,
     "collect.buildings": Capability.buildings,
     "geocode.records": Capability.geocode,
+    "enrich.raster_sample": Capability.raster,
+    "enrich.zonal_stats": Capability.raster,
     "enrich.route": Capability.route,
     "spatial.isochrone": Capability.isochrone,
 }
@@ -140,6 +142,18 @@ def estimate(
             calls, limit, note = None, None, "Overture release scan uses multiple range requests"
         elif uses in ONE_REQUEST_STAGES:
             calls, limit, note = 1, None, "one query for the whole area"
+        elif uses in {"enrich.raster_sample", "enrich.zonal_stats"}:
+            from geoproduct.providers.stac_settings import PAGE, RasterQuery
+
+            params = planned.params
+            assert isinstance(params, RasterQuery)
+            size = params.max_bytes
+            pixels = params.max_pixels
+            calls, limit, note = (
+                None,
+                1 + (size + PAGE - 1) // PAGE,
+                f"STAC search plus up to {size} asset bytes and {pixels} window pixels",
+            )
         elif uses in {"enrich.route", "spatial.isochrone"}:
             calls, limit, note = (
                 None,
@@ -169,7 +183,9 @@ def estimate(
         CallEstimate(
             network_calls=total,
             unbounded=unbounded,
-            needs_confirmation=bool(unbounded) or total > CONFIRM_ABOVE_CALLS,
+            needs_confirmation=bool(unbounded)
+            or total > CONFIRM_ABOVE_CALLS
+            or any(s.provider == "stac" for s in stages),
             threshold=CONFIRM_ABOVE_CALLS,
             stages=stages,
         ),

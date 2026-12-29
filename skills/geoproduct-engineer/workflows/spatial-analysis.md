@@ -28,7 +28,7 @@ Distances and areas are metric, computed in a local projection centred on each f
 |---|---|---|
 | Actual journey or guaranteed arrival | A graph only estimates travel | Confirm conditions separately |
 | Population served | No population data built in | Needs a population source; register it like any other |
-| Raster analysis (land cover, elevation) | Vector only | Another tool or server is needed |
+| Calibrated imagery and spectral indices | Raw single-band samples only | Confirm calibration and cloud masks separately |
 
 ## Pitfalls
 
@@ -59,3 +59,11 @@ Use 1-100 explicit EPSG:4326 points. For one destination use `enrich.route`
 with OSRM or Valhalla. For one whole-minute threshold (1-60) use Valhalla
 `spatial.isochrone`. Report estimates, graph coverage and snapping uncertainty.
 Without an approved service, leave travel unknown. Never substitute a buffer.
+
+## Raster inputs
+
+Check the STAC provider and approved collection. Ask for area, UTC time range,
+item, asset, band and budget. Confirm disclosure, rights and attribution.
+Use `enrich.raster_sample` for points or `enrich.zonal_stats` for polygon
+centres on the native grid. Require valid 2D WGS84 input. Inspect masks, raw
+units and scale before interpretation. Never report missing data as zero.

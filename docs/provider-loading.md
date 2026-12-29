@@ -33,3 +33,7 @@ Release and theme rights are checked separately from module availability.
 The routing descriptor reads operator settings without importing the graph
 client. Only a routing lookup loads geoproduct.providers.routing. The
 dependency-free geoproduct.routing module is the separate task planner.
+
+STAC discovery checks for the optional rasterio module without importing GDAL.
+The provider HTTP runtime loads on selection. Rasterio loads only for decoding.
+A configured descriptor does not prove service access or a working native build.

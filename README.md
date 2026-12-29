@@ -9,7 +9,7 @@
 <br>
 ![MCP server: 29 tools](https://img.shields.io/badge/MCP%20server-29%20tools-58a6ff)
 ![Agent Skill: 11 workflows](https://img.shields.io/badge/Agent%20Skill-11%20workflows-a371f7)
-![Pipeline engine: 25 stages](https://img.shields.io/badge/pipeline%20engine-25%20stages-3fb950)
+![Pipeline engine: 27 stages](https://img.shields.io/badge/pipeline%20engine-27%20stages-3fb950)
 [![M8ven Score](https://m8ven.ai/badge/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?v=80fe2b1aa4bf876cf47e198d0dab6bc8)](https://m8ven.ai/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?s=readme)
 
 **[Quick start](#quick-start)** · **[Install](#installation)** · **[Examples](#example-workflows)** · **[Pipelines](#how-the-pipeline-engine-works)** · **[Data licences](#providers-and-data-licences)** · **[Limitations](#limitations)** · **[Docs](#documentation)**
@@ -422,7 +422,7 @@ flowchart LR
 - **Provenance.** A run records the spec, library versions, provider endpoints and data timestamps, and each stage's request count and cache hits. With the same provider data, a run gives the same output.
 
 <details>
-<summary><b>The 25 stages a pipeline can use</b></summary>
+<summary><b>The 27 stages a pipeline can use</b></summary>
 <br>
 
 | Step | Stages |
@@ -430,6 +430,7 @@ flowchart LR
 | Collect | `collect.features`, `collect.buildings`, `collect.file`, `collect.records` |
 | Prepare | `normalize.records`, `combine.records`, `resolve.deduplicate`, `geocode.records` |
 | Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` |
+| Raster enrichment | `enrich.raster_sample`, `enrich.zonal_stats` |
 | Travel estimates | `enrich.route`, `spatial.isochrone` |
 | Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` |
 | Check | `quality.confidence`, `validate.dataset`, `quality.gate`, `report.quality` |
@@ -449,6 +450,7 @@ flowchart LR
 | `nominatim` | Geocoding and reverse geocoding | `GEOPRODUCT_USER_AGENT` for the public instance | ODbL 1.0 |
 | `overpass` | OpenStreetMap features and building footprints | `GEOPRODUCT_USER_AGENT` for the public instance | ODbL 1.0 |
 | `overture` | Features and building footprints | [Optional extra and reviewed catalogue](docs/configuration.md#overture-maps) | Per theme |
+| `stac` | Native cell samples and polygon statistics | [Raster extra and approved STAC service](docs/onboarding.md#raster-enrichment) | Operator-declared collection terms |
 | `routing` | Network distance, travel time and Valhalla contours | [Approved self-hosted graph](docs/onboarding.md#travel-estimates) | Operator-declared |
 | Files | Your own CSV, GeoJSON or JSON | An allowed folder | Whatever you state |
 | Web sources | Evidence the agent finds and fetches | Public addresses only | Each source's own terms |
@@ -475,6 +477,7 @@ require Valhalla. No public endpoint, live traffic guarantee or routing graph sh
   - Live Overpass has been tested only against service-shaped mock responses; the opt-in live tests have not yet reached the public service.
   - Public instances are rate-limited and can be slow or unavailable.
 - **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Live S3 performance and release-specific rights remain unverified.
+- **Raster.** One pinned COG band per stage. Synthetic offline tests only. No mosaics, signed URLs or automatic scale conversion.
 - **Providers.** Commercial providers and third-party provider plug-in loading remain open.
 - **Exports.** GeoJSON and CSV only.
 - **Research.** [Optional PDF extraction](docs/onboarding.md#pdf-evidence) checks quotes on individual pages and flags simple table candidates. No OCR. Scans without text stay `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.

@@ -29,6 +29,7 @@ class Capability(StrEnum):
     reverse_geocode = "reverse_geocode"
     features = "features"
     buildings = "buildings"
+    raster = "raster"
     route = "route"
     isochrone = "isochrone"
 

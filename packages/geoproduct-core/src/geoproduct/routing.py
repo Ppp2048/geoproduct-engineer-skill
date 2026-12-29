@@ -17,6 +17,7 @@ ASK = {
     "compute": "What resource or cost limit applies?",
     "output": "Which deliverable?",
     "external_services": "May these inputs go to the named provider?",
+    "asset": "Which collection, item, asset and band are approved?",
     "profile": "Which travel mode and configured routing profile?",
     "destination": "Which confirmed destination longitude and latitude?",
     "minutes": "Which travel-time threshold in whole minutes (1 to 60)?",
@@ -34,6 +35,7 @@ INTENTS = (
     "geocode",
     "buffer",
     "travel",
+    "raster",
     "recurring",
     "research",
     "project",
@@ -76,6 +78,7 @@ def route(
         ("advice", r"^(explain|describe|what is|how (?:can|do|would) i)\b"),
         ("project", r"\b(?:create|start|plan|set up) (?:an? |my )?(?:\w+ ){0,3}project\b"),
         ("pdf", r"\b(?:extract|verify|check|read|fetch|quote)\b.*\bpdfs?\b"),
+        ("raster", r"\b(raster|stac|cog|zonal stat(?:s|istics)|sample elevation)\b"),
         ("overture", r"\boverture\b"),
         ("research", r"\b(research|nationwide|national inventory|cross-check)\b"),
         ("recurring", r"\b(repeat|recurring|daily|weekly|monthly|pipeline|scheduled)\b"),
@@ -175,6 +178,29 @@ def route(
         else:
             components = ["cli:check"]
             reason = "One local FeatureCollection, no project or external service needed."
+    elif kind == "raster":
+        needed = [
+            "input",
+            "area",
+            "crs",
+            "asset",
+            "freshness",
+            "licensing",
+            "compute",
+            "external_services",
+        ]
+        providers = ["stac"]
+        components = ["pipeline"]
+        reason = "Use enrich.zonal_stats for polygons or enrich.raster_sample for points."
+        if offline:
+            missing.append("STAC requires approved catalogue and asset connections.")
+        if importlib.util.find_spec("rasterio") is None:
+            missing.append("Review setup: uv sync --locked --all-packages --extra raster")
+        if not all(
+            os.environ.get("GEOPRODUCT_STAC_" + k, "").strip()
+            for k in ("URL", "ASSET_ROOT", "COLLECTION", "LICENCE", "ATTRIBUTION")
+        ):
+            missing.append("Confirm approved STAC settings on the execution host.")
     elif kind == "travel":
         contour = "isochrone" in task
         needed = [

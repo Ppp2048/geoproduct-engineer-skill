@@ -253,6 +253,7 @@ The function receives `(ctx, input, params)` and returns a `StageResult` with th
 | Prepare | `combine.records`, `normalize.records`, `resolve.deduplicate`, `geocode.records` | |
 | Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` (area, length, perimeter) | Network distance |
 | Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` | Grouped dissolve |
+| Raster enrichment | `enrich.raster_sample`, `enrich.zonal_stats` | One selected COG, offline verification |
 | Network travel | `enrich.route`, `spatial.isochrone` | Live engine validation |
 | Quality | `quality.confidence` (per record), `validate.dataset` (dataset score and findings), `quality.gate` | |
 | Output | `export.geojson` (with a dataset manifest), `export.csv`, `report.quality` (Markdown and JSON) | `export.json`, `export.gpkg` (extra) |
@@ -384,7 +385,7 @@ The levels are: high ≥ 0.75, medium ≥ 0.5, low ≥ 0.25. A record without ge
 - **Errors.** An error result (`isError`) carries `structuredContent.error` in the `GeoError` shape and the text `code: message`. Validation problems are listed without echoing the input values.
 - **Annotations.** Every tool sets the read-only and open-world hints; tools that write are marked not destructive, and `cancel_geo_pipeline` idempotent.
 - **Progress and cancellation.** Blocking work runs in a worker thread. Progress is forwarded to the client at most twice a second. A cancelled request sets the work's cancel flag, which stages check between items; a provider request already in flight finishes or times out first. The worker thread is abandoned, not stopped, so tools check the flag again just before storing anything: a cancelled call keeps nothing (decision 77).
-- **Confirmation.** `run_geo_pipeline` estimates external requests: one per `collect.features` or `collect.buildings` stage, and the provider's largest batch for `geocode.records` (100 on public Nominatim) and each routing stage (100 origins). A stage whose provider sets no limit is counted as unbounded. Above 25 requests, or with anything unbounded, the call needs `confirm: true`; otherwise it fails with `confirmation_required`, and the run stays pending with its id and the estimate in the error (decision 43). `geocode_records` applies the same threshold to the records it would look up (decision 55).
+- **Confirmation.** `run_geo_pipeline` estimates external requests: one per `collect.features` or `collect.buildings` stage, and the provider's largest batch for `geocode.records` (100 on public Nominatim) and each routing stage (100 origins). A stage whose provider sets no limit is counted as unbounded. For any STAC stage, above 25 requests, or with anything unbounded, the call needs `confirm: true`; otherwise it fails with `confirmation_required`, and the run stays pending with its id and the estimate in the error (decision 43). `geocode_records` applies the same threshold to the records it would look up (decision 55).
 - **Background runs.** Pipelines run on daemon threads in the server process. If the server stops, the run still says `running` but `get_pipeline_status` reports `active: false`; resume it with `run_geo_pipeline`.
 
 **Resources.**
@@ -575,3 +576,45 @@ declarations cannot prove rights, graph content or freshness. See the
 [OSRM API](https://project-osrm.org/docs/v5.24.0/api/),
 [Valhalla API](https://github.com/valhalla/valhalla/tree/master/docs/docs/api)
 and [contour serializer](https://github.com/valhalla/valhalla/blob/master/src/tyr/isochrone_serializer.cc).
+
+## Raster input
+
+The operator approves one HTTPS STAC root, asset path prefix, collection,
+licence and attribution. The pipeline selects an item and asset by ID.
+A GET to /search requests bbox, UTC interval and collection. Refuse pagination,
+ambiguous matches, conflicting licence declarations, missing instant or geometry,
+incomplete footprint coverage and unsafe hrefs. The operator must independently
+verify rights and restrict endpoint access. The application does not authenticate
+metadata, enforce DNS pinning for these trusted roots or infer redistribution rights.
+
+The shared client disables redirects and environment proxies for STAC and uses
+one slot at five requests per second per registry. Search has a separate
+1,000,000-byte response cap. Raw catalogues may contain unrelated signed URLs
+and are never cached to disk. Each stage caches 256 KiB asset pages in memory.
+Require 206, exact Content-Range and identity encoding. Check a strong ETag and
+total size on each page and send If-Match after the first. Never follow asset
+links outside the configured prefix. Only plain TIFF paths are accepted.
+
+Rasterio opens a synthetic filename with a seekable Python callback restricted
+to that asset and the GTiff driver. A failed read latches the error across
+native callbacks and invalidates the entire stage. Disable auxiliary metadata
+and directory listings. Require GDAL-recognized COG layout, north-up affine
+grid, EPSG:4326 or EPSG:3857, blocks up to 1024 per axis and 1-16 bands.
+Use native windows. For Web Mercator map the input bounds to metres and
+transform cell centres back to longitude and latitude for polygon tests.
+Use already split geometry and one non-wrapping bbox. No clipping.
+
+Sample the containing pixel. A point on the east or south grid edge is outside.
+For polygons use centres inside or on the boundary, excluding holes' interiors.
+Report unweighted raw min, max, mean, valid and missing counts. Respect the
+band mask and nodata value. Exclude no-data cells and distinguish no centres
+from all missing. Scale, offset and unit are metadata only. Keep the selected
+href, item hash, observation time, ETag, read window, transform, request and
+estimate evidence. ETags are version validators, not content hashes.
+
+[Budget settings](onboarding.md#raster-enrichment) apply per stage attempt.
+Count requested window pixels including repeated or masked cells and asset
+response bytes including metadata. This cannot bound native decoder memory,
+internal block expansion, network framing or elapsed time. Cancellation is
+cooperative between reads. Use trusted imagery sources. No native sandbox.
+Start a fresh run to refresh a completed stage.

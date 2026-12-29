@@ -118,7 +118,8 @@ visualizations, tested for correct units, classification, uncertainty and access
 ## Phase 12 — MCP, skill and intelligent orchestration
 
 **Partially implemented.** A reusable skill and MCP server support earlier source, dataset and
-pipeline workflows; full project intake, connector and rendering orchestration is not established.
+pipeline workflows. Project intake and pinned acquisition now have a scoped MCP interface.
+Live connector verification and renderer orchestration remain open.
 Depends on stable contracts from Phases 1–11 as each capability is exposed. Completion requires
 small composable tools and end-to-end workflows, bounded permissions, progress/cancellation,
 checkpoint/recovery, project-scoped memory, compact retrieval and independent review. Sub-agents

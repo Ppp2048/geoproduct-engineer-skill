@@ -183,3 +183,26 @@ For an offline check ask it to call geocode with provider fixture and text
 "Sample General Hospital". Expect a synthetic match. Do not authorize a live
 provider as a fallback. The desktop application was detected on Windows.
 Its profile was left unchanged and no desktop connection was demonstrated.
+
+## Project intake
+
+Run `python tools/start.py plan "Start an offline project" --tool create_project_draft`
+only after discovery confirms the tool. Configure `uv run geoproduct-mcp --group projects`
+for a single trusted user. Ask the host to start a project, propose assumptions separately,
+and show you the resolved answers before saving.
+
+1. Use the plan_geographic_project prompt and create_project_draft with name and description.
+   Keep the same server running. Supply each answer with the returned project_id and latest
+   revision. Closing the process loses unsaved drafts. Finish or restart at 128 drafts.
+2. Confirm the final revision. Use get_project to reopen by ID. Register evidenced terms
+   with register_project_source and pin the record with associate_source. Registration
+   cannot grant unknown rights. Keep credentials and private URLs out of records.
+3. Use acquire_source with explicit usage, project_id, source_id, snapshot_digest,
+   connector_id, deadline_seconds and a stable request_id (`request_` plus 32 lowercase
+   hexadecimal digits). For a synthetic exercise choose offline-fixture with a synthetic
+   source. A local-geojson input must already exist under the project, with a project:
+   relative location and SHA-256. External paths are unavailable in these tools.
+4. Network acquisition requires a network-permitting project, allow_network and confirm.
+   The USGS call count is treated as unestimated, so confirmation is always required.
+   Check get_acquisition_status with the project and request IDs. Keep the checksum,
+   source terms and credits. Use the CLI for explicit recovery.

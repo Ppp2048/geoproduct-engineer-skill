@@ -1,13 +1,31 @@
 # Scoped MCP discovery
 
 Run `geoproduct-mcp --group geography` for address lookup. Repeat the option to
-combine sources, geography, records, quality and pipelines. Omitting the option
-retains all 21 tools and prompts. Scoped servers keep resources and omit general
+combine sources, geography, records, quality, pipelines and projects. Omitting the option
+exposes all 29 tools and three prompts. The projects group includes plan_geographic_project. Scoped servers keep resources and omit general
 prompts. Tool modules load at registration. Groups limit discovery only.
 Pipeline tools still run registered stages and retain their normal permissions.
 Use host permissions to restrict filesystem and network access.
 
-## Windows measurements
+## Windows project integration measurements
+
+Run `uv run --with psutil --with tiktoken python tools/measure_host.py` with no
+argument and with `projects`. Individual stdio starts on Windows 11, Python 3.12.
+First results differ (fixture geocode versus draft with questions). Compare schema
+size directly. Timings are observations, without a speed claim.
+
+| Metric | Default | Projects |
+|---|---:|---:|
+| Tools | 29 | 8 |
+| Compact tool JSON bytes | 131394 | 28653 |
+| o200k_base tokens | 34900 | 7442 |
+| Initialize seconds | 5.193 | 5.958 |
+| Through first result, seconds | 5.525 | 6.324 |
+| Child RSS after result, bytes | 115339264 | 109793280 |
+| Synced development environment bytes | 180688129 | 180688129 |
+| Installed distributions | 49 | 49 |
+
+## Historical Windows measurements before projects
 
 Run `uv run --with psutil --with tiktoken python tools/measure_host.py` and repeat
 with `geography` appended. Use a synced checkout. Each observation starts a new

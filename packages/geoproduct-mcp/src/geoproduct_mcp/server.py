@@ -86,7 +86,8 @@ CopyTo = Annotated[
 ]
 
 
-GROUPS = ("sources", "geography", "records", "quality", "pipelines")
+_DATA_GROUPS = ("sources", "geography", "records", "quality", "pipelines")
+GROUPS = (*_DATA_GROUPS, "projects")
 
 
 def create_server(state: ServerState, *, groups: Sequence[str] | None = None) -> MCPServer:
@@ -103,10 +104,14 @@ def create_server(state: ServerState, *, groups: Sequence[str] | None = None) ->
     )
     selected = GROUPS if groups is None else groups
     for name, register in zip(
-        GROUPS, (_sources, _geography, _records, _quality, _pipelines), strict=True
+        _DATA_GROUPS, (_sources, _geography, _records, _quality, _pipelines), strict=True
     ):
         if name in selected:
             register(server, state)
+    if "projects" in selected:
+        from geoproduct_mcp.tools.projects import register_projects
+
+        register_projects(server, state, selected)
     _resources(server, state)
     if groups is None:
         _prompts(server)

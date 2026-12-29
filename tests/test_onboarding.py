@@ -110,3 +110,11 @@ def test_network_requirements() -> None:
         "External lookup needs explicit permission."
         in route("research", {"external_services": "approval_required"}, set())["blockers"]
     )
+
+
+def test_project_route_requires_discovery() -> None:
+    route = api["route"]
+    assert route("Start an offline project", {}, set())["components"] == ["cli:plan"]
+    assert route("Start an offline project", {}, {"create_project_draft"})["components"] == [
+        "mcp:create_project_draft"
+    ]

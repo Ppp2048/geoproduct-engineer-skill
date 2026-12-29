@@ -4,6 +4,10 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Added five retry-safe spatial stages for metric buffers, polygon overlays,
+  whole-layer union and proximity coverage. Derived records identify estimates
+  and carry calculation evidence. Location gains an optional basis field.
+
 - Added optional PDF evidence via the core `pdf` extra. A positive match keeps
   `verified` and adds the first matching page. Image-only PDFs remain unchecked.
   Local PDFs now share the 20 MiB fetch cap. Existing PDFs need a fresh fetch.

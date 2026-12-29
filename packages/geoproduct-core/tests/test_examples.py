@@ -166,7 +166,7 @@ def test_csv_enrichment(cli: Cli) -> None:
 def test_cli_errors_and_listing(cli: Cli, capsys: pytest.CaptureFixture[str]) -> None:
     code, stages = cli("stages")
     assert code == 0
-    assert len(stages) == 18
+    assert len(stages) == 23
     code, error = cli("run", str(EXAMPLES / "pipelines" / "hospitals.yaml"), "--param", "x=1")
     assert code == 1
     assert error["error"]["code"] == "invalid_input"
@@ -186,3 +186,24 @@ def test_param_values_are_json_or_text() -> None:
     }
     with pytest.raises(GeoProductError):
         parse_params(["novalue"])
+
+
+def test_road_coverage_export(cli: Cli) -> None:
+    from shapely.geometry import Point, shape
+
+    record = cli.run("road-coverage")
+    assert record["exit"] == 0
+    assert set(statuses(record).values()) == {"succeeded"}
+    collection = geojson(cli.stage_dir(record, "export") / "coverage.geojson")
+    (feature,) = collection["features"]
+    geom = shape(feature["geometry"])
+    assert geom.is_valid
+    assert geom.covers(Point(0.005, 0.0008))
+    assert not geom.covers(Point(0.005, 0.001))
+    location = feature["properties"]["location"]
+    assert location["basis"] == "estimate"
+    assert location["method"] == "spatial.coverage"
+    (evidence,) = collection["evidence"]
+    assert location["evidence_ids"] == [evidence["id"]]
+    assert evidence["source_id"] == collection["sources"][0]["id"]
+    assert json.loads(evidence["note"])["parameters"]["distance_m"] == 100

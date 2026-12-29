@@ -64,6 +64,8 @@ class Location(Contract):
     """What the geometry represents and how precise it is."""
 
     kind: LocationKind = LocationKind.unknown
+    basis: Basis | None = None
+    """Derived geometry operations explicitly label estimates."""
     precision_m: Annotated[float, Field(ge=0, allow_inf_nan=False)] | None = None
     method: ShortText | None = None
     """How it was obtained, e.g. ``geocode:nominatim``, ``osm:way``, ``file``."""

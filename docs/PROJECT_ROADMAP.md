@@ -79,7 +79,8 @@ mixed-CRS and failure cases. Never silently repair, discard, clip or reproject.
 ## Phase 6 — Spatial analysis and geoprocessing
 
 **Partially implemented.** Existing stages include spatial enrichment, building matching and
-measurements; the complete analysis suite is unverified. Depends on validated Phase 5 data.
+measurements, plus 2D buffers, mask overlays, dissolve and proximity coverage.
+The complete analysis suite remains unverified. Depends on validated Phase 5 data.
 Completion requires tested spatial joins, buffers, overlays, distance/area, routing, suitability,
 indexing, terrain/hydrology, spatial SQL and scalable geometry operations with CRS and units explicit.
 

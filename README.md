@@ -9,7 +9,7 @@
 <br>
 ![MCP server: 29 tools](https://img.shields.io/badge/MCP%20server-29%20tools-58a6ff)
 ![Agent Skill: 11 workflows](https://img.shields.io/badge/Agent%20Skill-11%20workflows-a371f7)
-![Pipeline engine: 18 stages](https://img.shields.io/badge/pipeline%20engine-18%20stages-3fb950)
+![Pipeline engine: 23 stages](https://img.shields.io/badge/pipeline%20engine-23%20stages-3fb950)
 [![M8ven Score](https://m8ven.ai/badge/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?v=80fe2b1aa4bf876cf47e198d0dab6bc8)](https://m8ven.ai/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?s=readme)
 
 **[Quick start](#quick-start)** · **[Install](#installation)** · **[Examples](#example-workflows)** · **[Pipelines](#how-the-pipeline-engine-works)** · **[Data licences](#providers-and-data-licences)** · **[Limitations](#limitations)** · **[Docs](#documentation)**
@@ -253,6 +253,12 @@ For guided intake and a pinned source, run `uv run geoproduct-mcp --group projec
 draft lifetime, explicit approvals and status lookup. Acquisition produces a project
 artifact. Import into the dataset pipeline remains separate.
 
+Try [road coverage](examples/pipelines/road-coverage.yaml) offline with
+`uv run geoproduct run examples/pipelines/road-coverage.yaml`. It builds a
+100-metre corridor and tests a synthetic boundary. Derived shapes are estimates.
+[Limits and evidence](docs/architecture.md#derived-geometry) explain the local
+projection, required CRS and seam policy.
+
 ## Installation
 
 ### MCP server
@@ -416,7 +422,7 @@ flowchart LR
 - **Provenance.** A run records the spec, library versions, provider endpoints and data timestamps, and each stage's request count and cache hits. With the same provider data, a run gives the same output.
 
 <details>
-<summary><b>The 18 stages a pipeline can use</b></summary>
+<summary><b>The 23 stages a pipeline can use</b></summary>
 <br>
 
 | Step | Stages |
@@ -424,6 +430,7 @@ flowchart LR
 | Collect | `collect.features`, `collect.buildings`, `collect.file`, `collect.records` |
 | Prepare | `normalize.records`, `combine.records`, `resolve.deduplicate`, `geocode.records` |
 | Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` |
+| Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` |
 | Check | `quality.confidence`, `validate.dataset`, `quality.gate`, `report.quality` |
 | Export | `export.geojson`, `export.csv` |
 

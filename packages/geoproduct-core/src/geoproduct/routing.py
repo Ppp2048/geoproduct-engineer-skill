@@ -3,7 +3,6 @@
 import importlib.util
 import os
 import re
-from pathlib import Path
 from typing import Any
 
 ASK = {
@@ -169,11 +168,18 @@ def route(
             reason = "One local FeatureCollection, no project or external service needed."
     elif kind == "buffer":
         needed = ["input", "crs", "distance"]
-        stage = Path(__file__).parent / "stages/geoprocess.py"
         components = ["pipeline"]
-        if not stage.exists():
-            missing.append("Buffer stage unavailable in this checkout. Do not approximate.")
-        reason = "Verify registered stage, metric units and projection before executing."
+        reason = "Use spatial.buffer with explicit EPSG:4326 and distance_m in a local projection."
+        if "crs" in known and known["crs"] != "EPSG:4326":
+            missing.append("Confirm EPSG:4326 longitude/latitude before buffering.")
+        if "distance" not in known:
+            distances = re.findall(r"(?<![\w.+-])(\d+(?:\.\d+)?)\s*(?:metres?|meters?|m)\b", task)
+            if (
+                len(distances) == 1
+                and len(re.findall(r"\d+(?:\.\d+)?", task)) == 1
+                and 0 < float(distances[0]) <= 10000
+            ):
+                known = {**known, "distance": distances[0] + " m"}
     elif kind == "geocode":
         needed = ["input"]
         components = ["skill"]

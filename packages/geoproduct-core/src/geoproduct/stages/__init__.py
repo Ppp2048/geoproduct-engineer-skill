@@ -11,6 +11,13 @@ from geoproduct.stages.collect import (
     collect_file,
     collect_records,
 )
+from geoproduct.stages.geoprocess import (
+    spatial_buffer,
+    spatial_coverage,
+    spatial_difference,
+    spatial_dissolve,
+    spatial_intersect,
+)
 from geoproduct.stages.output import export_csv, export_geojson, report_quality
 from geoproduct.stages.prepare import (
     combine_records,
@@ -34,6 +41,11 @@ BUILTIN_STAGES = (
     enrich_nearby,
     enrich_within,
     enrich_measure,
+    spatial_buffer,
+    spatial_intersect,
+    spatial_difference,
+    spatial_dissolve,
+    spatial_coverage,
     quality_confidence,
     validate_dataset,
     quality_gate,

@@ -1,5 +1,7 @@
 # Pipeline construction and execution
 
+If the user needs a persistent project, finish intake and verify the acquisition status before planning a separate dataset pipeline.
+
 A pipeline is a declarative spec of registered stages. It runs in the background, checkpoints every stage, retries what is safe to retry, resumes after failures, and leaves a run record that shows how the data was made. Write one when work will be repeated, is long, or must be reproducible.
 
 For an Overture and OSM cross-check, constrain both inputs to the same feature class

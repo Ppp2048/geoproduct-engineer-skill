@@ -112,6 +112,14 @@ def test_network_requirements() -> None:
     )
 
 
+def test_project_route_requires_discovery() -> None:
+    route = api["route"]
+    assert route("Start an offline project", {}, set())["components"] == ["cli:plan"]
+    assert route("Start an offline project", {}, {"create_project_draft"})["components"] == [
+        "mcp:create_project_draft"
+    ]
+
+
 def test_overture_route(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("GEOPRODUCT_OVERTURE_CATALOG", raising=False)
     monkeypatch.delenv("GEOPRODUCT_USER_AGENT", raising=False)

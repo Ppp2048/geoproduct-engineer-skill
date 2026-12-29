@@ -53,7 +53,7 @@ this milestone does not change fetch or publication.
 | Isolate metadata, data and outputs | Project creation | Implemented: exclusive ID-named folder, validated reopening and no overwrite. |
 | Source/licence registry and connectors | Source foundation | Partial: immutable source snapshots, conservative usage checks, CLI, local GeoJSON and byte-limited USGS feed acquisition; coverage and permissions remain declared rather than independently verified. |
 | Provenance-bearing validated data and renderers | Data foundation and later | Validated local acquisition artifacts with provenance exist; professional, artistic and thematic renderers remain planned. |
-| MCP project orchestration | Later | Deferred pending bounded contracts and permissions. |
+| MCP project orchestration | Phase 12 | Eight projects tools and a planning prompt. Offline SDK tests cover intake, approval, registration, immutable association, acquisition, retries and status. Live MCP acquisition and renderer orchestration remain unverified. |
 | Rust | Experimental | Acquisition optionally uses Rust structural inspection, compares counts and bounds with Python, and records the path in artifact evidence. Python/GEOS remains authoritative; no end-to-end acceleration is established. |
 
 The local GeoJSON acquisition test exercises the installed Windows debug extension through
@@ -63,7 +63,7 @@ debug build (Python 3.14.10, rustc 1.100.0) measured Python/Rust at 0.00315/0.00
 seconds for 10,000 points. This is not an integrated benchmark, has no repeated-run statistics,
 and `tracemalloc` excludes native allocations; no speedup or memory conclusion follows. Linux,
 production packaging, richer geometries, process peak memory and native-call cancellation remain
-unverified. Live Natural Earth, Overture and STAC acquisition and this lifecycle's MCP interface
+unverified. Live Natural Earth, Overture and STAC acquisition
 are not implemented by this slice.
 
 Windows verification with the debug extension: focused acquisition and engine tests 76 passed,

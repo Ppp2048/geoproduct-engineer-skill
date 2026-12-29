@@ -472,3 +472,20 @@ tools and confirmed constraints. Only explicit subcommands sync a local environm
 create a new project configuration, run a fixture or inspect a local file. The
 planner has no shell execution path for task text. Existing QA and project
 validation retain authority.
+
+## Project operations over MCP
+
+The checkout planner loads the standard-library-only core routing module before installation.
+The project prompt calls the same function with tools from selected groups. Plans carry no
+permissions. Each single-user server holds up to 128 open drafts under a lock. Answering
+increments the revision. Creation consumes a completed draft after explicit confirmation.
+Persisted projects live under workspace/projects and immutable registrations under
+workspace/project-sources. IDs replace client filesystem paths, even when additional
+allowed directories are configured. Project-relative local files use the core path guard.
+The workspace must be private to its operator. This does not isolate hostile local writers.
+
+Acquisition runs in the existing cancellable tool worker and delegates policy, locks, QA,
+publication and replay to core. Query by request ID after completion or interruption.
+Status reads may wait for an operation lock. They inspect lifecycle records without
+performing recovery or independently validating artifact bytes. There is no background
+scheduler, remote tenant isolation or automatic dataset conversion.

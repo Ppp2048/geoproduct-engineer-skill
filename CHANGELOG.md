@@ -4,6 +4,9 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Added the projects MCP group, eight tools and a shared planning prompt.
+  Drafts require confirmed answers before persistence. Network access requires explicit approval.
+
 The first release, planned as `0.1.0`.
 
 ### Added

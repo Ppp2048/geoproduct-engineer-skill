@@ -44,6 +44,17 @@ async def measure() -> None:
                 )
                 if result.is_error or "Sample General Hospital" not in str(result.content):
                     raise RuntimeError(str(result.content)[:250])
+            elif any(t.name == "create_project_draft" for t in tools):
+                result = await client.call_tool(
+                    "create_project_draft",
+                    {"name": "Example", "description": "Research facilities offline"},
+                )
+                if (
+                    result.is_error
+                    or not result.structured_content
+                    or not result.structured_content["questions"]
+                ):
+                    raise RuntimeError("Draft unavailable")
             elapsed = time.perf_counter() - start
             rss = sum(p.memory_info().rss for p in psutil.Process().children(recursive=True))
             print(

@@ -21,6 +21,14 @@ from geoproduct_mcp.server import create_server, main, transport_security
 from geoproduct_mcp.tools.common import Done, Job, ServerState
 
 TOOLS = {
+    "create_project_draft",
+    "answer_project_question",
+    "create_project",
+    "get_project",
+    "register_project_source",
+    "associate_source",
+    "acquire_source",
+    "get_acquisition_status",
     "register_source",
     "fetch_source_data",
     "geocode",
@@ -157,7 +165,11 @@ def test_resources_describe_the_server(state: ServerState) -> None:
 def test_prompts_render(state: ServerState) -> None:
     async def check(client: Client) -> None:
         names = {p.name for p in (await client.list_prompts()).prompts}
-        assert names == {"plan_geographic_dataset", "audit_dataset_quality"}
+        assert names == {
+            "plan_geographic_project",
+            "plan_geographic_dataset",
+            "audit_dataset_quality",
+        }
         prompt = await client.get_prompt(
             "plan_geographic_dataset", {"goal": "every public library in a sample county"}
         )

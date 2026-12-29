@@ -7,7 +7,7 @@
 ![Python 3.12 to 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-3776AB?logo=python&logoColor=white)
 ![Status: pre-release](https://img.shields.io/badge/status-pre--release-d29922)
 <br>
-![MCP server: 21 tools](https://img.shields.io/badge/MCP%20server-21%20tools-58a6ff)
+![MCP server: 29 tools](https://img.shields.io/badge/MCP%20server-29%20tools-58a6ff)
 ![Agent Skill: 11 workflows](https://img.shields.io/badge/Agent%20Skill-11%20workflows-a371f7)
 ![Pipeline engine: 18 stages](https://img.shields.io/badge/pipeline%20engine-18%20stages-3fb950)
 [![M8ven Score](https://m8ven.ai/badge/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?v=80fe2b1aa4bf876cf47e198d0dab6bc8)](https://m8ven.ai/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?s=readme)
@@ -231,21 +231,27 @@ Keeping them apart means each can be installed, versioned and replaced on its ow
 | **Pipelines** | Declarative YAML or JSON specs, checked in one pass. Runs in the background, with progress and cancellation. Checkpoints per stage: a failed or cancelled run resumes where it stopped, even with corrected parameters. |
 
 <details>
-<summary><b>The MCP server: 21 tools, 2 prompts and read-only resources</b></summary>
+<summary><b>The MCP server: 29 tools, 3 prompts and read-only resources</b></summary>
 <br>
 
 | Area | Tools |
 |---|---|
+| Projects | `create_project_draft`, `answer_project_question`, `create_project`, `get_project`, `register_project_source`, `associate_source`, `acquire_source`, `get_acquisition_status` |
 | Sources | `register_source`, `fetch_source_data` |
 | Geography | `geocode`, `reverse_geocode`, `geocode_records`, `search_osm_features`, `get_building_footprints` |
 | Records | `create_dataset`, `normalize_records`, `deduplicate_entities`, `match_building_footprints`, `enrich_records`, `score_confidence` |
 | Quality and export | `validate_dataset`, `generate_quality_report`, `export_geo_dataset` |
 | Pipelines | `create_geo_pipeline`, `run_geo_pipeline`, `get_pipeline_status`, `get_pipeline_results`, `cancel_geo_pipeline` |
 
-**Prompts:** `plan_geographic_dataset` and `audit_dataset_quality`.<br>
+**Prompts:** `plan_geographic_project`, `plan_geographic_dataset` and `audit_dataset_quality`.<br>
 **Resources:** a methodology guide, the stage registry, provider status, JSON Schemas, runs and datasets.
 
 </details>
+
+For guided intake and a pinned source, run `uv run geoproduct-mcp --group projects`.
+[Project onboarding](docs/onboarding.md#project-intake) covers the single-user workspace,
+draft lifetime, explicit approvals and status lookup. Acquisition produces a project
+artifact. Import into the dataset pipeline remains separate.
 
 ## Installation
 

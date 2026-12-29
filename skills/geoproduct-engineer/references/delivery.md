@@ -16,6 +16,9 @@ Pin down five things, because each one changes the result:
 
 Ask the user only about choices that materially change the result. Otherwise make a sensible assumption and state it. Estimate the scale (tens, hundreds, thousands of entities), because it decides the cost and the approach.
 
+For a persistent project, confirm inferred answers before saving the draft.
+Preserve the source digest, request ID, artifact checksum and attribution with delivery.
+
 ### 2. Plan
 
 Choose between calling tools directly and building a pipeline:

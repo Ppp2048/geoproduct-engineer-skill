@@ -1,5 +1,7 @@
 # Pipeline spec reference (`geoproduct/v1`)
 
+A project acquisition receipt is separate from a pipeline stage reference. Supply an approved input explicitly and preserve provenance.
+
 A pipeline spec is YAML or JSON data. It names registered stages and their parameters; there is no templating and no code. The full JSON Schema is the resource `geoproduct://schemas/v1/pipeline-spec`, and `geoproduct://stages` (or `geoproduct stage <name>`) gives each stage's parameter schema.
 
 ## Contents

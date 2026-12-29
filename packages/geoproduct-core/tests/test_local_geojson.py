@@ -383,3 +383,20 @@ def test_local_geometry_collection_and_polygon_hole(tmp_path: Path) -> None:
     assert len(artifact.data["features"][2]["geometry"]["coordinates"]) == 2
     assert artifact.data["features"][3]["geometry"]["type"] == "GeometryCollection"
     assert read_artifact(project, artifact.artifact_id) == artifact
+
+
+def test_deadline_with_coarse_windows_clock(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A local read can finish between two ticks of Windows GetTickCount64."""
+    from types import SimpleNamespace
+
+    project, request, _ = local_setup(tmp_path)
+    request.deadline_seconds = 0.001
+    ticks = iter((10.0, 10.002))
+    clock = SimpleNamespace(monotonic=lambda: 10.0, perf_counter=lambda: next(ticks, 10.002))
+    monkeypatch.setattr("geoproduct.acquisition.time", clock)
+    result = execute_offline(project, request, UsageRequest(attribution_provided=True))
+    assert result.error is not None
+    assert result.error.code == "timeout"
+    assert not list((project / "data" / "artifacts").glob("artifact_*.json"))

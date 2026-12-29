@@ -30,12 +30,37 @@ ASK = {
     "external_services": "May these inputs go to the named provider?",
     "distance": "What distance and units?",
     "purpose": "What result should be delivered?",
+    "release": "Which pinned Overture release (YYYY-MM-DD.N or synthetic sample-town-v1)?",
+    "theme": "Which theme: places, buildings, transportation or divisions?",
+    "access": "Will you use an approved local mirror or an approved network catalogue?",
 }
-INTENTS = ("advice", "validate", "geocode", "buffer", "recurring", "research", "clarify")
+INTENTS = (
+    "advice",
+    "overture",
+    "validate",
+    "geocode",
+    "buffer",
+    "recurring",
+    "research",
+    "clarify",
+)
 
 
 def executable(name: str) -> Path:
     return BIN / (name + (".exe" if os.name == "nt" else ""))
+
+
+def overture_extra() -> dict[str, Any]:
+    """Probe the current interpreter only. Never load a native module during planning."""
+    modules = ("duckdb", "duckdb_extension_spatial", "duckdb_extension_httpfs")
+    missing = [mod for mod in modules if importlib.util.find_spec(mod) is None]
+    return {
+        "provider": "overture",
+        "available": not missing,
+        "missing": missing,
+        "setup": "uv sync --locked --all-packages --extra overture",
+        "scope": "Module discovery only. No native loading, rights or network check.",
+    }
 
 
 def doctor() -> dict[str, Any]:
@@ -52,6 +77,7 @@ def doctor() -> dict[str, Any]:
             for name in ("duckdb", "pyarrow", "pypdf", "rasterio")
             if importlib.util.find_spec(name)
         ],
+        "overture": overture_extra(),
         "skill": (ROOT / "skills/geoproduct-engineer/SKILL.md").is_file(),
         "network": "not probed",
         "mcp_connection": "requires client discovery",
@@ -72,6 +98,7 @@ def route(
         raise ValueError("Omit unresolved fields")
     patterns = (
         ("advice", r"^(explain|describe|what is|how (?:can|do|would) i)\b"),
+        ("overture", r"\boverture\b"),
         ("research", r"\b(research|nationwide|national inventory|cross-check)\b"),
         ("recurring", r"\b(repeat|recurring|daily|weekly|monthly|pipeline|scheduled)\b"),
         ("buffer", r"\bbuffers?\b"),
@@ -97,6 +124,49 @@ def route(
     if kind == "advice":
         components = ["skill"]
         reason = "Method only. No installation or data access."
+    elif kind == "overture":
+        providers = ["overture"]
+        components = ["pipeline"]
+        needed = ["area", "release", "theme"]
+        reason = "Use collect.features or collect.buildings with a WGS84 bbox and pinned release."
+        extra = env["overture"]
+        if not extra["available"]:
+            missing.append("Missing local Overture extra. Review " + extra["setup"])
+        release = known.get("release")
+        theme = known.get("theme")
+        access = known.get("access")
+        if theme is not None and theme not in (
+            "places",
+            "buildings",
+            "transportation",
+            "divisions",
+        ):
+            raise ValueError("Unsupported Overture theme")
+        if access not in (None, "mirror", "network"):
+            raise ValueError("Choose mirror or network for Overture access")
+        if release == "sample-town-v1":
+            if access is not None:
+                raise ValueError("The synthetic release uses only bundled files")
+            offline = True
+            reason += " Synthetic data only."
+        else:
+            if release is not None and (
+                not isinstance(release, str)
+                or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]{1,4}", release)
+            ):
+                raise ValueError("Pin a specific Overture release")
+            needed.extend(["access", "licensing"])
+            if access == "mirror":
+                reason += " Use only the approved local directory."
+            if access == "network":
+                if offline:
+                    raise ValueError("Network Overture access conflicts with offline requirements")
+                needed.append("external_services")
+                if not os.environ.get("GEOPRODUCT_USER_AGENT", "").strip():
+                    missing.append("Network scans require GEOPRODUCT_USER_AGENT.")
+            if not os.environ.get("GEOPRODUCT_OVERTURE_CATALOG", "").strip():
+                missing.append("Review and configure GEOPRODUCT_OVERTURE_CATALOG for real data.")
+            reason += " Verify release-specific rights and attribution before execution."
     elif kind == "validate":
         needed = ["input", "crs"]
         if "validate_dataset" in tools and str(known.get("input", "")).startswith("ds_"):
@@ -240,8 +310,9 @@ def main() -> int:
         default=[],
     )
     validate = sub.add_parser("check")
-    validate.add_argument("path", type=Path)
-    validate.add_argument("--crs", choices=["EPSG:4326", "EPSG:3857"], required=True)
+    validate.add_argument("path", type=Path, nargs="?")
+    validate.add_argument("--provider", choices=["overture"])
+    validate.add_argument("--crs", choices=["EPSG:4326", "EPSG:3857"])
     sub.add_parser("demo")
     args = parser.parse_args()
     result: dict[str, Any]
@@ -315,6 +386,14 @@ def main() -> int:
             print(json.dumps({"created": str(target)}))
         return 0
     elif args.action == "check":
+        if args.provider:
+            if args.path is not None or args.crs is not None:
+                raise ValueError("Do not mix provider checks and local file checks")
+            extra = overture_extra()
+            print(json.dumps(extra))
+            return int(not extra["available"])
+        if args.path is None or args.crs is None:
+            raise ValueError("File checks require a path and explicit --crs")
         result = check(args.path, args.crs)
     else:
         from geoproduct.engine import Runner, load_spec_file

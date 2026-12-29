@@ -4,16 +4,23 @@ import csv
 import json
 import math
 from pathlib import Path
-from typing import Annotated, Any, Literal
+from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, JsonValue, TypeAdapter, ValidationError
+from pydantic import Field, JsonValue, TypeAdapter, ValidationError, model_validator
 
 from geoproduct.engine.data import BuildingSet, DataKind, RecordSet
 from geoproduct.engine.fingerprint import sha256_file, short_id
 from geoproduct.engine.stage import Reject, StageContext, StageResult, stage
 from geoproduct.errors import GeoProductError
 from geoproduct.geo.coordinates import validate_geometry
-from geoproduct.providers.base import BuildingQuery, Capability, FeatureQuery, TagValue
+from geoproduct.providers.base import (
+    BuildingQuery,
+    Capability,
+    FeatureQuery,
+    Release,
+    TagValue,
+    Theme,
+)
 from geoproduct.schemas import (
     Area,
     Contract,
@@ -445,18 +452,34 @@ def _first_error(exc: Exception) -> str:
 # collect.features / collect.buildings ------------------------------------------------------
 
 
-class FeaturesParams(Contract):
+class CollectionParams(Contract):
     provider: Slug
     area: Area
+    release: Release | None = Field(default=None, exclude_if=lambda v: v is None)
+    theme: Theme | None = Field(default=None, exclude_if=lambda v: v is None)
+    allow_truncated: bool = False
+
+    @model_validator(mode="after")
+    def check_provider(self) -> Self:
+        if self.provider == "overture":
+            if not self.release or self.area.bbox is None:
+                raise ValueError("Overture requires a pinned release and a bbox")
+            if isinstance(self, BuildingsParams) and self.theme not in (None, "buildings"):
+                raise ValueError("collect.buildings requires the buildings theme")
+        elif self.release is not None or self.theme is not None:
+            raise ValueError("release and theme apply only to Overture")
+        return self
+
+
+class FeaturesParams(CollectionParams):
     tags: Annotated[dict[ShortText, TagValue], Field(min_length=1)]
     """Key to value, list of values, or null for any value; every key must match."""
     limit: Annotated[int, Field(ge=1, le=10_000)] = 1_000
-    allow_truncated: bool = False
-    """Accept a result cut off at ``limit``; otherwise that is an error."""
 
 
 @stage(
     name="collect.features",
+    version="2",
     params=FeaturesParams,
     input=None,
     output=DataKind.records,
@@ -466,7 +489,13 @@ class FeaturesParams(Contract):
 def collect_features(ctx: StageContext, data: None, params: FeaturesParams) -> StageResult:
     provider = ctx.providers.require(params.provider, Capability.features)
     ctx.check()
-    query = FeatureQuery(area=params.area, tags=params.tags, limit=params.limit)
+    query = FeatureQuery(
+        area=params.area,
+        tags=params.tags,
+        limit=params.limit,
+        release=params.release,
+        theme=params.theme,
+    )
     result = provider.features(query)
     notes = _check_truncated(result.truncated, params.limit, params.allow_truncated)
     source = provider_source(provider.info, "features", query, result)
@@ -497,11 +526,8 @@ def collect_features(ctx: StageContext, data: None, params: FeaturesParams) -> S
     )
 
 
-class BuildingsParams(Contract):
-    provider: Slug
-    area: Area
+class BuildingsParams(CollectionParams):
     limit: Annotated[int, Field(ge=1, le=50_000)] = 10_000
-    allow_truncated: bool = False
 
 
 @stage(
@@ -514,7 +540,12 @@ class BuildingsParams(Contract):
 def collect_buildings(ctx: StageContext, data: None, params: BuildingsParams) -> StageResult:
     provider = ctx.providers.require(params.provider, Capability.buildings)
     ctx.check()
-    query = BuildingQuery(area=params.area, limit=params.limit)
+    query = BuildingQuery(
+        area=params.area,
+        limit=params.limit,
+        release=params.release,
+        theme="buildings" if params.provider == "overture" else None,
+    )
     result = provider.buildings(query)
     for building in result.items:
         try:

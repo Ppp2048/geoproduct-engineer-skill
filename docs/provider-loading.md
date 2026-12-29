@@ -21,3 +21,11 @@ global rate limit or measured latency improvement is implied.
 
 Run the two fresh-process checks from the repository root with
 `uv run pytest packages/geoproduct-core/tests/test_lazy_providers.py packages/geoproduct-mcp/tests/test_provider_discovery.py`.
+
+### Optional Overture
+
+The lazy registry captures the operator catalogue at creation. Invalid JSON
+or invalid typed settings fail closed. Metadata checks use module discovery
+for DuckDB and both extensions. The provider remains listed when a module is
+missing. Only a scan opens DuckDB. Discovery cannot verify binary compatibility.
+Release and theme rights are checked separately from module availability.

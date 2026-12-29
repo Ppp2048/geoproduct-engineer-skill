@@ -69,6 +69,7 @@ AREA_KEYS: Final = frozenset(
 )
 LINE_VALUES: Final = {"natural": {"coastline", "tree_row", "cliff", "ridge"}}
 ID_TAGS: Final = {
+    "gers": ("ref:gers", "gers"),
     "website": ("website", "contact:website", "url"),
     "phone": ("phone", "contact:phone"),
     "email": ("email", "contact:email"),

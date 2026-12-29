@@ -18,10 +18,15 @@ from geoproduct_mcp.tools.pipelines import estimate
 
 state = ServerState(Workspace(Path(sys.argv[1])), env={})
 server = create_server(state)
-assert len(state.providers.infos()) == 3
+assert {i.name for i in state.providers.infos()} == {"fixture", "nominatim", "overpass", "overture"}
 calls, warnings = estimate(state, state.runner.plan(load_spec_file(Path(sys.argv[2]))))
 assert not warnings and calls.network_calls == 0
-for name in ("fixture", "http", "osm", "overpass", "nominatim"):
+sample = Path(sys.argv[2]).with_name("overture-osm-crosscheck.yaml")
+calls, warnings = estimate(state, state.runner.plan(load_spec_file(sample)))
+assert not calls.needs_confirmation and calls.network_calls == 0
+assert bool(warnings) != state.providers.describe("overture").configured
+for name in ("fixture", "overture", "http", "osm", "overpass", "nominatim"):
     assert "geoproduct.providers." + name not in sys.modules, name
+assert "duckdb" not in sys.modules
 """
     subprocess.run([sys.executable, "-c", script, str(tmp_path), str(spec)], check=True, timeout=60)

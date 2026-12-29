@@ -316,3 +316,11 @@ then use `geoproduct project answer draft.json FIELD JSON_VALUE` to print each u
 Save the resulting JSON after each answer. Once no questions remain, run
 `geoproduct --workspace WORKSPACE project create draft.json` and reopen with
 `geoproduct --workspace WORKSPACE project show PROJECT_ID`.
+
+## Phase 12 - provider loading
+
+[Registry discovery and preflight](../provider-loading.md) now validate settings
+without activating built-in provider runtimes. Windows tests exercise imports
+in fresh processes, concurrent lookup, initialization failure and the MCP plan
+estimate. This covers fixture, Nominatim and Overpass only. Live service
+availability and latency improvements are outside these tests.

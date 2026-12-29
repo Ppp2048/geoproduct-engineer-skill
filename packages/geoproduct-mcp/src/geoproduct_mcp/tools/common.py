@@ -21,8 +21,8 @@ from geoproduct.engine.data import BuildingSet, DataKind, FileSet, RecordSet, St
 from geoproduct.engine.stage import StageRef, StageResult, StandaloneContext
 from geoproduct.errors import GeoProductError
 from geoproduct.geo.shapes import anchor, record_shape
-from geoproduct.providers.http import HttpSettings
 from geoproduct.providers.registry import ProviderRegistry, builtin_providers
+from geoproduct.providers.settings import HttpSettings
 from geoproduct.schemas import Contract, ErrorCode, GeoError, QualityReport
 from geoproduct.workspace import Workspace
 from geoproduct_mcp.jobs import Jobs

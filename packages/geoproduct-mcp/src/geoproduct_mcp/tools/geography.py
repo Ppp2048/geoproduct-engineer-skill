@@ -109,7 +109,7 @@ def geocode_records(
     data = expect_kind(state, dataset_id, {DataKind.records})
     assert isinstance(data, RecordSet)
     lookups = len(geocode_queries(data, use_names=use_names, overwrite=overwrite))
-    info = state.providers.require(provider, Capability.geocode).info
+    info = state.providers.require_info(provider, Capability.geocode)
     if info.network and lookups > CONFIRM_ABOVE_CALLS and not confirm:
         raise GeoProductError(
             ErrorCode.confirmation_required,

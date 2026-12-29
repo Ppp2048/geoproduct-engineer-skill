@@ -88,3 +88,5 @@ scores. Full intersecting geometries can extend beyond the requested box.
 Label Sample Town outputs synthetic. Never present them as real observations.
 
 Preserve the source digest and matching page for PDF excerpts. Disclose missing text and uncertain table structure.
+
+For derived geometry, retain the estimate label, source credits and calculation evidence. Report empty overlay results and projection limits. Proximity coverage cannot establish travel time.

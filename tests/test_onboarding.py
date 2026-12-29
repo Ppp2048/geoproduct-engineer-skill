@@ -181,3 +181,17 @@ def test_pdf_route_respects_offline_and_discovery() -> None:
     assert route("Explain PDF extraction", {}, tools)["intent"] == "advice"
     assert route("Read a PDF", {}, tools)["intent"] == "pdf"
     assert "tools/list" in route("Read a PDF", {}, set())["blockers"][-1]
+
+
+def test_metric_buffer_route() -> None:
+    plan = api["route"](
+        "Buffer these roads by 100 metres", {}, {"create_geo_pipeline", "run_geo_pipeline"}
+    )
+    assert plan["requirements"]["distance"] == "100 m"
+    assert plan["questions"].keys() == {"crs", "input"}
+    assert not plan["blockers"]
+    assert "spatial.buffer" in plan["reason"]
+    assert not plan["executed"]
+    assert "distance" in api["route"]("Buffer roads by -1 m", {}, set())["questions"]
+    assert "distance" in api["route"]("Buffer 100 or 200 metres", {}, set())["questions"]
+    assert api["route"]("Buffer roads by 100 m", {"crs": "EPSG:3857"}, set())["blockers"]

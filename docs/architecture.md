@@ -251,7 +251,8 @@ The function receives `(ctx, input, params)` and returns a `StageResult` with th
 |---|---|---|
 | Collect | `collect.records` (agent-supplied), `collect.file` (CSV, GeoJSON, JSON), `collect.features`, `collect.buildings` (any provider with that capability) | GeoPackage in `collect.file` (extra) |
 | Prepare | `combine.records`, `normalize.records`, `resolve.deduplicate`, `geocode.records` | |
-| Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` (area, length, perimeter) | Distance and buffer measures |
+| Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` (area, length, perimeter) | Network distance |
+| Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` | Grouped dissolve, routing |
 | Quality | `quality.confidence` (per record), `validate.dataset` (dataset score and findings), `quality.gate` | |
 | Output | `export.geojson` (with a dataset manifest), `export.csv`, `report.quality` (Markdown and JSON) | `export.json`, `export.gpkg` (extra) |
 
@@ -512,3 +513,39 @@ the HTML normalization. The first matching page is one-based. This verifies
 text presence only. The single-user workspace remains trusted. Hashes do not
 authenticate coordinated changes to records and files. Readers lack snapshot
 isolation during a refresh. Re-fetch legacy PDFs to generate this evidence.
+
+## Derived geometry
+
+All five stages require a records layer and an explicit `crs: EPSG:4326` declaration
+(longitude, latitude). This is the caller's assertion. Check source metadata before
+declaring it. Coordinates alone cannot prove the CRS. Invalid topology, missing
+locations, unclosed rings, duplicate IDs within a layer, 3D inputs and empty layers
+fail the stage. No new dependency or remote call is involved.
+
+- Buffer produces one shape per input. Coverage unions the projected inputs and
+  applies the same radius to the combined shape. These are straight-line proximity
+  estimates. The local equirectangular projection uses the first vertex of the
+  feature (first layer vertex for coverage), the recorded mean Earth radius and
+  16 segments per quadrant. Require a centre within 80 degrees of the equator,
+  a positive distance of at most 10,000 metres and at most 50 km on either axis
+  from the centre including the buffer. Accuracy varies with latitude and extent.
+- Intersection and difference use the union of a polygonal records mask with
+  its own required `mask_crs: EPSG:4326`. Boundary contacts may yield points or
+  lines. Empty results are recorded in rejects.jsonl with the input ID.
+  Dissolve unions the entire layer without grouping. These operations use GEOS
+  planar topology in the WGS84 coordinate plane.
+- Use already split antimeridian inputs or explicitly choose
+  `antimeridian_mode: shortest-path/v3` for uncut crossings. The existing bounded
+  normalizer rejects ambiguous edges and unsupported topology. Overlays use split
+  parts in the coordinate plane. Opposite seam edges are distinct planar boundaries.
+  For a local buffer, reunite projected parts before buffering and split generated
+  polygons in metres before wrapping. Verify area and footprint preservation.
+  Normalization limits apply, including 2,048 components per input layer,
+  2,048 positions per atomic input and 100,000 input positions. Intermediate GEOS
+  operations are in memory and cancellation is cooperative between calls.
+- Outputs are new unresolved records. Keep the original stages for descriptive
+  attributes, discrepancies and quality judgements. Derived shapes inherit source
+  and evidence lists, never the subject's building match or confidence. The
+  location and geometry_derivation attribute carry estimate labels. Calculation
+  evidence records the method, parameters, layer hashes, GEOS version and metric
+  projection where used. Use GeoJSON with provenance for delivery.

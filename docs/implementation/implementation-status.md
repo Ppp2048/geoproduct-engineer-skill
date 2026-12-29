@@ -380,3 +380,13 @@ limits and a rejected refresh. The CLI planner and project prompt share the PDF 
 The optional dependency is separate from the base installation.
 Real reports, provider availability and table accuracy remain unverified.
 OCR, automatic row ingestion and CLI-only quote verification are out of scope.
+
+## Task 3 - Geometry-producing stages (Phase 6, partial)
+
+Five registered pipeline stages implement local buffers and proximity coverage,
+intersection and difference against polygon masks, and whole-layer dissolve.
+Offline tests cover distances, topology, seam consent, credits, rejected inputs,
+cancellation and the [CLI export](../../examples/pipelines/road-coverage.yaml).
+See [scope and limits](../architecture.md#derived-geometry). No travel time,
+population estimates, grouped aggregation, 3D construction, general projection
+conversion or continental-scale guarantees. Phase 6 remains open.

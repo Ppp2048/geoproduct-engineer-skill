@@ -60,6 +60,11 @@ Kinds: `records`, `buildings`, `report`, `files`. A parameter in **bold** is req
 | `enrich.nearby` | records → records | **`reference`** (`{stage: id}`), **`name`** (the attribute to add), `radius_m` [500], `categories`, `max_ids` [10] |
 | `enrich.within` | records → records | **`reference`**, **`name`**, `categories`, `label` [name; or id] |
 | `enrich.measure` | records → records | `measures` [area, length] |
+| `spatial.buffer` | records to records | **crs**, **distance_m** per feature |
+| `spatial.coverage` | records to records | **crs**, **distance_m** for combined proximity |
+| `spatial.intersect` | records to records | **crs**, **mask** stage reference, **mask_crs** |
+| `spatial.difference` | records to records | **crs**, **mask** stage reference, **mask_crs** |
+| `spatial.dissolve` | records to records | **crs**, whole layer |
 | `quality.confidence` | records → records | `high` [0.75], `medium` [0.5], `low` [0.25] |
 | `validate.dataset` | records → report | `name`, `checks` [all], `area`, `rules`, `outlier_distance_m` [5000], `duplicate_distance_m` [25], `max_findings` [1000] |
 | `quality.gate` | report → report | `min_score`, `max_error_share`, `max_unresolved_share`, `max_conflicting_share`, `min_evidence_coverage`, `fail_on_checks` |

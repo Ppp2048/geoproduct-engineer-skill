@@ -289,3 +289,21 @@ def test_the_allowed_hosts_follow_the_address_served(
     security = TransportSecurityMiddleware(transport_security(host, port))
     assert all(security._validate_host(name) for name in allowed)
     assert not any(security._validate_host(name) for name in refused)
+
+
+def test_scoped_discovery(state: ServerState) -> None:
+    async def inspect() -> None:
+        async with Client(create_server(state, groups=["geography", "geography"])) as client:
+            names = {tool.name for tool in (await client.list_tools()).tools}
+            assert "geocode" in names
+            assert "run_geo_pipeline" not in names
+            assert "fetch_source_data" not in names
+        async with Client(create_server(state, groups=["quality", "pipelines"])) as client:
+            names = {tool.name for tool in (await client.list_tools()).tools}
+            assert {"run_geo_pipeline", "validate_dataset"} <= names
+            assert "geocode" not in names
+
+    anyio.run(inspect)
+    for invalid in ([], ["unknown"]):
+        with pytest.raises(ValueError, match="known tool group"):
+            create_server(state, groups=invalid)

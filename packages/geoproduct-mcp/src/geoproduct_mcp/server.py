@@ -28,8 +28,6 @@ from geoproduct.schemas.export import PUBLISHED, json_schema
 from geoproduct.stages.quality import CHECKS
 from geoproduct.workspace import DEFAULT_WORKSPACE, ENV_WORKSPACE, Workspace
 from geoproduct_mcp.calls import call
-from geoproduct_mcp.tools import geography, pipelines, quality, sources
-from geoproduct_mcp.tools import records as record_tools
 from geoproduct_mcp.tools.common import CONFIRM_ABOVE_CALLS, DatasetResult, ServerState
 
 try:
@@ -88,21 +86,30 @@ CopyTo = Annotated[
 ]
 
 
-def create_server(state: ServerState) -> MCPServer:
+GROUPS = ("sources", "geography", "records", "quality", "pipelines")
+
+
+def create_server(state: ServerState, *, groups: Sequence[str] | None = None) -> MCPServer:
+    if groups is not None and (not groups or set(groups) - set(GROUPS)):
+        raise ValueError("Choose at least one known tool group")
     server: MCPServer = MCPServer(
         name="geoproduct",
         title="GeoProduct Engineer",
         version=VERSION,
-        instructions=INSTRUCTIONS,
+        instructions=INSTRUCTIONS
+        if groups is None
+        else "Preserve evidence, uncertainty and credits. Never invent facts.",
         website_url="https://github.com/Ppp2048/geoproduct-engineer-skill",
     )
-    _sources(server, state)
-    _geography(server, state)
-    _records(server, state)
-    _quality(server, state)
-    _pipelines(server, state)
+    selected = GROUPS if groups is None else groups
+    for name, register in zip(
+        GROUPS, (_sources, _geography, _records, _quality, _pipelines), strict=True
+    ):
+        if name in selected:
+            register(server, state)
     _resources(server, state)
-    _prompts(server)
+    if groups is None:
+        _prompts(server)
     return server
 
 
@@ -110,6 +117,8 @@ def create_server(state: ServerState) -> MCPServer:
 
 
 def _sources(server: MCPServer, state: ServerState) -> None:
+    from geoproduct_mcp.tools import sources
+
     @server.tool(title="Register a source", annotations=WRITES)
     async def register_source(
         title: Annotated[str, Field(min_length=1, max_length=200)],
@@ -176,6 +185,8 @@ def _sources(server: MCPServer, state: ServerState) -> None:
 
 
 def _geography(server: MCPServer, state: ServerState) -> None:
+    from geoproduct_mcp.tools import geography
+
     @server.tool(title="Geocode an address or place", annotations=READ_ONLY_REMOTE)
     async def geocode(
         text: Annotated[str, Field(min_length=1, max_length=500)],
@@ -329,6 +340,8 @@ def _geography(server: MCPServer, state: ServerState) -> None:
 
 
 def _records(server: MCPServer, state: ServerState) -> None:
+    from geoproduct_mcp.tools import records as record_tools
+
     @server.tool(title="Create a dataset", annotations=WRITES)
     async def create_dataset(
         name: NewName = None,
@@ -600,6 +613,8 @@ def _records(server: MCPServer, state: ServerState) -> None:
 
 
 def _quality(server: MCPServer, state: ServerState) -> None:
+    from geoproduct_mcp.tools import quality
+
     @server.tool(title="Validate a dataset", annotations=WRITES)
     async def validate_dataset(
         dataset_id: DatasetId,
@@ -711,6 +726,8 @@ RunId = Annotated[str, Field(pattern=r"^run_[0-9a-z]{26}$")]
 
 
 def _pipelines(server: MCPServer, state: ServerState) -> None:
+    from geoproduct_mcp.tools import pipelines
+
     @server.tool(title="Check a pipeline", annotations=WRITES)
     async def create_geo_pipeline(
         spec: SpecInput = None, spec_path: SpecPath = None, params: Params = None
@@ -910,6 +927,12 @@ def build_parser() -> argparse.ArgumentParser:
         prog="geoproduct-mcp",
         description="MCP server for evidence-backed geographic datasets.",
     )
+    parser.add_argument(
+        "--group",
+        choices=GROUPS,
+        action="append",
+        help="Only register this tool group. Repeat to combine.",
+    )
     parser.add_argument("--http", action="store_true", help="serve Streamable HTTP, not stdio")
     parser.add_argument("--host", default="127.0.0.1", help="HTTP host (loopback only)")
     parser.add_argument("--port", type=int, default=8000, help="HTTP port (default 8000)")
@@ -940,7 +963,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     try:
         env = Workspace.from_env()
         workspace = Workspace(args.workspace or env.root, [*env.allowed_dirs, *args.allow])
-        server = create_server(ServerState(workspace))
+        server = create_server(ServerState(workspace), groups=args.group)
     except GeoProductError as exc:
         print(f"geoproduct-mcp: {exc.error.message}", file=sys.stderr)
         return 2

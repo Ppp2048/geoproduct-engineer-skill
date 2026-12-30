@@ -141,3 +141,6 @@ stage. Report the output path. Keep tiles off unless explicitly approved.
 For GeoPackage or GeoParquet use the pipeline tools with
 `export.geopackage` or `export.geoparquet` on records. The latter needs
 the parquet extra on the server. Return all three file references.
+
+For change tracking use existing pipeline tools with `report.diff` and
+a baseline records stage. For separate saved runs use the CLI diff command.

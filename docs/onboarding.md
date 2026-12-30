@@ -420,3 +420,28 @@ pipeline that already produces WGS84 records. GeoPackage needs no extra.
 For Parquet run
 `uv run --locked --all-packages --extra parquet geoproduct --workspace demo run job.yaml`.
 Keep all three output files per format together.
+
+## Compare dataset runs
+
+Choose two successful runs with the same stable ID scheme and comparable
+coverage. Substitute their run IDs and records stage for OLD, NEW and scored.
+
+```sh
+geoproduct --workspace demo diff OLD NEW --stage scored
+geoproduct --workspace demo --json diff OLD NEW --stage scored
+```
+
+Use `--after-stage NAME` if the second stage was renamed. To publish both
+formats in one pipeline, append this to stages after records stages named
+previous and latest.
+
+```yaml
+- id: changes
+  uses: report.diff
+  input: latest
+  with: {baseline: {stage: previous}}
+```
+
+Read changes.md and changes.json in the stage folder. Check rejected rows,
+filters, dates and credits before interpreting differences. Point distances
+measure coordinate changes. They cannot establish why a location changed.

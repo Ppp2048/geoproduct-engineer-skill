@@ -36,6 +36,7 @@ INTENTS = (
     "buffer",
     "travel",
     "raster",
+    "diff",
     "formats",
     "preview",
     "recurring",
@@ -81,6 +82,7 @@ def route(
         ("project", r"\b(?:create|start|plan|set up) (?:an? |my )?(?:\w+ ){0,3}project\b"),
         ("pdf", r"\b(?:extract|verify|check|read|fetch|quote)\b.*\bpdfs?\b"),
         ("raster", r"\b(raster|stac|cog|zonal stat(?:s|istics)|sample elevation)\b"),
+        ("diff", r"\b(diff|compare|changes? between)\b.*\b(runs?|snapshots?|datasets?)\b"),
         ("formats", r"\b(export|save|write|deliver|convert)\b.*\b(geopackage|gpkg|geoparquet)\b"),
         ("preview", r"\b(map preview|preview (?:a |the )?map|interactive map)\b"),
         ("overture", r"\boverture\b"),
@@ -205,6 +207,10 @@ def route(
             for k in ("URL", "ASSET_ROOT", "COLLECTION", "LICENCE", "ATTRIBUTION")
         ):
             missing.append("Confirm approved STAC settings on the execution host.")
+    elif kind == "diff":
+        needed = ["input"]
+        components = ["pipeline"]
+        reason = "Use geoproduct diff for runs or report.diff for stages. Confirm stable IDs."
     elif kind == "formats":
         needed = ["input", "crs"]
         components = ["pipeline"]

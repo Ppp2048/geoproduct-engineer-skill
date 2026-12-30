@@ -5,6 +5,7 @@ a pipeline spec is configuration for reviewed code, never code.
 """
 
 from geoproduct.engine.stage import StageRegistry
+from geoproduct.stages.changes import report_diff
 from geoproduct.stages.collect import (
     collect_buildings,
     collect_features,
@@ -63,6 +64,7 @@ BUILTIN_STAGES = (
     export_geoparquet,
     export_csv,
     report_quality,
+    report_diff,
 )
 
 

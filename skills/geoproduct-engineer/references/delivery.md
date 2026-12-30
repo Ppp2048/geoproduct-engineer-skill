@@ -108,3 +108,8 @@ For GeoPackage or GeoParquet use the pipeline stages `export.geopackage`
 or `export.geoparquet` (requires the parquet extra). Deliver the data,
 provenance and manifest together. Verify both file hashes and preserve
 attribution. Do not request these formats from `export_geo_dataset`.
+
+Compare successful runs using `geoproduct diff OLD NEW --stage NAME`
+or add `report.diff` in a pipeline. Report overlapping categories separately.
+Retain both sources and credits. Review old values for privacy before sharing.
+Absence may reflect filtering and displacement may reflect corrected geocoding.

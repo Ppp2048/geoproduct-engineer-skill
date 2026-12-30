@@ -105,3 +105,7 @@ Write and hand over the spec anyway; it is the most useful thing to leave behind
 For GIS delivery use `export.geopackage`. For columnar analytics use
 `export.geoparquet` after checking DuckDB availability. Keep the manifest
 and provenance beside the data. Verify hashes before handing off.
+
+For repeat surveys confirm comparable coverage and stable IDs. Use
+`report.diff` with the current records as input and the older records
+as `baseline: {stage: previous}`. Inspect rejects from both stages first.

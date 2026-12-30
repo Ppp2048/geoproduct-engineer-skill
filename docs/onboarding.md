@@ -411,3 +411,12 @@ to the required credit. No query strings, keys or credentials. Set
 in the viewer. The tile server must allow CORS from a local file and permit
 this use. It will receive tile coordinates and your IP. See
 [limits](architecture.md#html-review-maps).
+
+## GeoPackage and GeoParquet
+
+Use `python tools/start.py plan "Export to GeoPackage"` or substitute
+GeoParquet. Add the [export stages](architecture.md#vector-export) to a
+pipeline that already produces WGS84 records. GeoPackage needs no extra.
+For Parquet run
+`uv run --locked --all-packages --extra parquet geoproduct --workspace demo run job.yaml`.
+Keep all three output files per format together.

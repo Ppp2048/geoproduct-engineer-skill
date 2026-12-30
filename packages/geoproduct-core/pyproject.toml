@@ -30,6 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+parquet = ["duckdb==2.0.0"]
 raster = ["rasterio>=1.4.4,<2"]
 overture = [
     "duckdb==2.0.0",

@@ -361,6 +361,9 @@ overture = [
     { name = "duckdb-extension-httpfs" },
     { name = "duckdb-extension-spatial" },
 ]
+parquet = [
+    { name = "duckdb" },
+]
 pdf = [
     { name = "pypdf" },
 ]
@@ -371,6 +374,7 @@ raster = [
 [package.metadata]
 requires-dist = [
     { name = "duckdb", marker = "extra == 'overture'", specifier = "==2.0.0" },
+    { name = "duckdb", marker = "extra == 'parquet'", specifier = "==2.0.0" },
     { name = "duckdb-extension-httpfs", marker = "extra == 'overture'", specifier = "==2.0.0" },
     { name = "duckdb-extension-spatial", marker = "extra == 'overture'", specifier = "==2.0.0" },
     { name = "httpcore2", specifier = ">=2.16,<3" },
@@ -383,7 +387,7 @@ requires-dist = [
     { name = "rasterio", marker = "extra == 'raster'", specifier = ">=1.4.4,<2" },
     { name = "shapely", specifier = ">=2.2,<3" },
 ]
-provides-extras = ["raster", "overture", "pdf"]
+provides-extras = ["parquet", "raster", "overture", "pdf"]
 
 [[package]]
 name = "geoproduct-engineer-workspace"

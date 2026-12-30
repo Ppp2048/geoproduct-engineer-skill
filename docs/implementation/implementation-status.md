@@ -420,3 +420,18 @@ with a synthetic dataset and intercepted tile requests. Tests cover publication,
 untrusted text, missing coordinates, refused geometry, credits and script hashes.
 See [setup](../onboarding.md#map-preview). Live tile availability, other browsers,
 print layout and professional cartography remain unverified.
+
+## Task 7 - Vector delivery and scale (Phase 5, partial)
+
+Pipeline export supports GeoPackage and optional GeoParquet. See
+[vector export](../architecture.md#vector-export) and `test_formats.py` for
+native reload, evidence, checksums, invalid geometry and overwrite checks.
+No general input reader, PMTiles output or raised stage limit.
+
+Run `uv run --all-packages --extra parquet python tools/benchmark_formats.py`.
+Windows Python 3.12, median of three runs per size, synthetic string IDs
+with 10% repeats, including database setup, transfer and result collection.
+Python Counter versus single-thread DuckDB 2.0.0 took 0.0286 vs 0.2065 s
+at 100k and 0.5182 vs 1.6819 s at 1M. Counts matched. This measures
+duplicate ID grouping only. Full record throughput, spatial deduplication
+and out-of-core execution remain unverified.

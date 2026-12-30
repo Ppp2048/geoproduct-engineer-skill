@@ -101,3 +101,7 @@ Add `--allow <folder>` when the spec reads a file outside the workspace, and `--
 ## Without the server
 
 Write and hand over the spec anyway; it is the most useful thing to leave behind. Say it has not been checked, and name the command that checks it: `geoproduct plan spec.yaml`.
+
+For GIS delivery use `export.geopackage`. For columnar analytics use
+`export.geoparquet` after checking DuckDB availability. Keep the manifest
+and provenance beside the data. Verify hashes before handing off.

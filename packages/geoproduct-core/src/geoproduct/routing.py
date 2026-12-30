@@ -36,6 +36,7 @@ INTENTS = (
     "buffer",
     "travel",
     "raster",
+    "formats",
     "preview",
     "recurring",
     "research",
@@ -80,6 +81,7 @@ def route(
         ("project", r"\b(?:create|start|plan|set up) (?:an? |my )?(?:\w+ ){0,3}project\b"),
         ("pdf", r"\b(?:extract|verify|check|read|fetch|quote)\b.*\bpdfs?\b"),
         ("raster", r"\b(raster|stac|cog|zonal stat(?:s|istics)|sample elevation)\b"),
+        ("formats", r"\b(export|save|write|deliver|convert)\b.*\b(geopackage|gpkg|geoparquet)\b"),
         ("preview", r"\b(map preview|preview (?:a |the )?map|interactive map)\b"),
         ("overture", r"\boverture\b"),
         ("research", r"\b(research|nationwide|national inventory|cross-check)\b"),
@@ -203,6 +205,16 @@ def route(
             for k in ("URL", "ASSET_ROOT", "COLLECTION", "LICENCE", "ATTRIBUTION")
         ):
             missing.append("Confirm approved STAC settings on the execution host.")
+    elif kind == "formats":
+        needed = ["input", "crs"]
+        components = ["pipeline"]
+        reason = "Keep the export manifest and provenance alongside the dataset."
+        if "geoparquet" in task:
+            reason += " Use export.geoparquet."
+            if importlib.util.find_spec("duckdb") is None:
+                missing.append("Review setup: uv sync --locked --all-packages --extra parquet")
+        if "gpkg" in task or "geopackage" in task:
+            reason += " Use export.geopackage."
     elif kind == "preview":
         needed = ["input", "crs"]
         components = ["pipeline"]

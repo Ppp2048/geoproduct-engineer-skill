@@ -70,7 +70,7 @@ tests and separate live evidence. Preserve deterministic offline fixtures.
 
 **Partially implemented.** The current project acquisition path supports WGS84 GeoJSON, structured
 QA and provenance, lifecycle records and limited legacy reassessment; existing pipeline stages
-also provide preparation and validation. Depends on Phases 1–4. Completion requires explicit
+also provide preparation, validation and GeoPackage and GeoParquet output. Depends on Phases 1–4. Completion requires explicit
 format support including GeoJSON, GeoPackage and GeoParquet where justified; coordinate and CRS
 validation/transformation, geometry and attribute checks, normalization, deduplication, AOI and
 coverage assessment, structured quality reports and reproducible lineage. Tests must cover invalid,

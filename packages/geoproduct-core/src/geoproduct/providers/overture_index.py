@@ -1,0 +1,108 @@
+"""Opt-in partition pruning using Overture's release STAC items.
+
+Only construct URLs from validated S3 paths. Never follow links in a response.
+"""
+
+import json
+import math
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
+import httpx2
+
+from geoproduct.errors import GeoProductError
+from geoproduct.schemas import ErrorCode
+
+MAX_FILES = 1024
+MAX_SCAN = 32
+MAX_OBJECT_BYTES = 8 * 1024**3
+MAX_ITEM = 32768
+_ROOT = "https://stac.overturemaps.org"
+_S3 = "https://overturemaps-us-west-2.s3.us-west-2.amazonaws.com/"
+_KEY = re.compile(
+    r"s3://overturemaps-us-west-2/release/(\d{4}-\d\d-\d\d\.\d{1,4})/"
+    r"theme=([a-z]+)/type=([a-z_]+)/part-([0-9]{5})-[a-zA-Z0-9._-]+\.parquet"
+)
+type Bounds = tuple[float, float, float, float]
+
+
+def _item(client: httpx2.Client, path: str, deadline: float) -> tuple[Bounds, int]:
+    match = _KEY.fullmatch(path)
+    if not match:
+        raise ValueError("unsupported indexed partition")
+    release, theme, kind, part = match.groups()
+    url = f"{_ROOT}/{release}/{theme}/{kind}/{part}/{part}.json"
+    with client.stream("GET", url) as response:
+        if (
+            response.status_code != 200
+            or response.headers.get("content-encoding", "identity") != "identity"
+        ):
+            raise ValueError("unavailable STAC metadata")
+        body = bytearray()
+        for data in response.iter_raw():
+            if time.monotonic() >= deadline:
+                raise TimeoutError
+            if len(body) + len(data) > MAX_ITEM:
+                raise GeoProductError(ErrorCode.too_large, "Overture index item exceeds 32 KiB.")
+            body.extend(data)
+    item: dict[str, Any] = json.loads(body)
+    asset = item["assets"]["aws"]
+    size = asset["file:size"]
+    bbox = item["bbox"]
+    if (
+        item["type"] != "Feature"
+        or item["collection"] != kind
+        or item["id"] != part
+        or asset["href"] != _S3 + path.removeprefix("s3://overturemaps-us-west-2/")
+        or type(size) is not int
+        or size <= 0
+        or not isinstance(bbox, list)
+        or len(bbox) != 4
+        or any(type(v) not in (float, int) or not math.isfinite(v) for v in bbox)
+        or not -180 <= bbox[0] <= bbox[2] <= 180
+        or not -90 <= bbox[1] <= bbox[3] <= 90
+    ):
+        raise ValueError("inconsistent Overture index")
+    return (bbox[0], bbox[1], bbox[2], bbox[3]), size
+
+
+def select_files(files: list[str], area: Bounds, agent: str) -> list[str]:
+    west, south, east, north = area
+    selected = []
+    total = 0
+    deadline = time.monotonic() + 300
+    with (
+        httpx2.Client(
+            headers={"User-Agent": agent, "Accept-Encoding": "identity"},
+            timeout=12,
+            follow_redirects=False,
+        ) as client,
+        ThreadPoolExecutor(max_workers=4) as pool,
+    ):
+        # Keep at most four requests outstanding, including when one fails.
+        for offset in range(0, len(files), 4):
+            if time.monotonic() >= deadline:
+                raise TimeoutError
+            batch = files[offset : offset + 4]
+            jobs = [pool.submit(_item, client, path, deadline) for path in batch]
+            for path, job in zip(batch, jobs, strict=True):
+                (left, bottom, right, top), size = job.result()
+                if bottom > north or top < south:
+                    continue
+                # A wrapping query covers either side of the antimeridian.
+                outside = (
+                    (right < west or left > east) if west < east else (right < west and left > east)
+                )
+                if outside:
+                    continue
+                total += size
+                selected.append(path)
+                if total > MAX_OBJECT_BYTES or len(selected) > MAX_SCAN:
+                    raise GeoProductError(
+                        ErrorCode.too_large,
+                        "Overture scan exceeds 32 files or 8 GiB of indexed objects. "
+                        "Narrow the area or use a mirror.",
+                    )
+    return selected

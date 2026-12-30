@@ -26,9 +26,18 @@ On Windows with Python 3.12, the [opt-in live test](../../tests/live/test_overtu
 collected and reopened four Monaco division areas from public release
 `2026-12-16.0`. It checked the release, declared licence and attribution, unique
 GERS IDs, geometry intersections and source evidence. A separate provider probe
-confirmed a cache hit. This does not establish completeness, legal sufficiency,
-immutable object contents, other live themes or live platform parity. The small
-query still took minutes. Transfer and total duration remain uncapped.
+confirmed a cache hit. Follow-up live collection on the same release and area
+selected 1/512 building files, 1/16 places files and 4/128 segment files by
+STAC bounds. Reopened 7 footprints, 11 places and 22 segments on Windows.
+Blank optional address text blocked places initially. The normalized view now
+omits blank fields and keeps the source array. Offline tests cover exact asset
+matching, boundary contacts, wrapping queries, refusals and result limits.
+See [configuration](../configuration.md#overture-maps) for opt-in and limits.
+
+These counts measure candidate file reduction. No equivalent full-release
+baseline, byte-transfer savings, legal sufficiency, upstream bounds accuracy,
+live platform parity or complete regional coverage has been established.
+Queries can still take minutes. Transfer and total duration remain uncapped.
 
 Preview integration uses lazy metadata for fixture, Nominatim, Overpass and
 Overture. Discovery and estimates avoid runtime imports. The planner and doctor

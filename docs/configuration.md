@@ -89,7 +89,8 @@ illustrates the structure with an intentionally empty allowlist.
   Use the partition pairs `places/place`, `buildings/building`,
   `transportation/segment` and `divisions/division_area`.
 * For public S3 access, remove `directory`, set `"network":true` and provide
-  `GEOPRODUCT_USER_AGENT`. Only the provider's fixed public Overture bucket is used.
+  `GEOPRODUCT_USER_AGENT`. The provider uses a fixed public Overture bucket.
+  The optional spatial index below also queries Overture's STAC host.
   The MCP run requires confirmation. The CLI uses the operator's prior approval.
   Each remote scan counts as one logical provider request. DuckDB performs multiple
   HTTP requests, whose count, total transfer and overall wall time are unbounded
@@ -103,6 +104,25 @@ hyphens and interior dots). Metadata and rows use the same file list. This
 assumes the release remains immutable during the read. The provider cache key
 has changed. Existing run checkpoints are unaffected.
 
+Remote safety limits apply even to a tiny query. The provider rejects listings
+above 1,024 files after listing, more than 32 selected files, or results above
+the provider byte budget (default 50 MiB, including the lookahead record).
+Oversized queries fail instead of returning a partial selection. These are
+application checks. They do not cap S3 list response size, wire traffic, DuckDB
+native allocations, or elapsed time.
+
+To enable spatial pruning, add `"spatial_index":true` alongside `"network":true`
+in the operator catalogue. This authorizes HTTPS metadata reads from
+`stac.overturemaps.org` for each listed partition. The host receives the release,
+theme and partition numbers, user agent and normal connection metadata.
+The query coordinates stay local. S3 access patterns may still suggest the area.
+The provider uses the pinned release layout, ignores returned links and rejects
+redirects, mismatched AWS paths and invalid bounds. Each item is limited to
+32 KiB, with four concurrent requests, 12-second network timeouts and a
+cooperative five-minute indexing budget. Indexed candidates must total at most
+8 GiB in declared object sizes. Metadata errors stop the query. No unfiltered
+fallback occurs. Use an approved local mirror for unsupported releases or larger jobs.
+
 To exercise public divisions collection and reopen its output, review the
 [theme credits](https://docs.overturemaps.org/attribution/), configure the network
 catalogue above with a current pinned release, ODbL-1.0 and full attribution for
@@ -110,6 +130,15 @@ catalogue above with a current pinned release, ODbL-1.0 and full attribution for
 
 ```sh
 GEOPRODUCT_LIVE_OVERTURE=1 uv run --locked --all-packages --extra overture pytest -s -m live tests/live/test_overture.py
+```
+
+For places, transportation and buildings, approve each theme separately in the
+same indexed catalogue and use the following command. Review contributor-specific
+terms, including the mixed places licences and notices. A divisions approval
+does not cover these themes.
+
+```sh
+GEOPRODUCT_LIVE_OVERTURE_INDEX=1 uv run --locked --all-packages --extra overture pytest -s -m live tests/live/test_overture.py -k live_index
 ```
 
 This requests a small area in Monaco and rejects truncated results. Allow for

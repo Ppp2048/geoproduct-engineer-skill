@@ -25,6 +25,7 @@ class Catalog(Contract):
     themes: dict[Theme, Terms]
     directory: str | None = None
     network: StrictBool = False
+    spatial_index: StrictBool = False
 
 
 def from_env(env: Mapping[str, str]) -> Catalog | None:

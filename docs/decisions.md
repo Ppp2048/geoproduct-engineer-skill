@@ -1,5 +1,17 @@
 # Status and decisions
 
+## Indexed public Overture reads
+
+An optional operator setting permits the release STAC index host. Compute item
+URLs from a validated partition name. Require exact asset identity before using
+the publisher's planar bounds to reject disjoint files, retaining edge contacts
+and both halves of wrapped queries. Validate selected GeoParquet metadata and
+intersect the original geometries as before. Incorrect but plausible upstream
+bounds can hide records. This is an explicit additional source of trust.
+Keep cache entries distinct by index policy. Do not silently fetch the whole
+release on missing metadata. Preserve blank raw address fields in evidence
+while treating them as absent in the normalized address.
+
 ## Public Overture partition identity
 
 Resolve a fixed release and theme glob once per uncached scan. Validate every key

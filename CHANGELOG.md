@@ -4,6 +4,11 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Add opt-in Overture STAC pruning, remote file and result limits, and live
+  checks for buildings, places and transportation. Remote scans of more than
+  32 partitions now require an index that narrows the selection or a local
+  mirror. Preserve raw blank address fields without rejecting valid places.
+
 - Bind public Overture scans to a single partition listing and reject missing,
   duplicate or ambiguous GeoParquet metadata. Add a live divisions pipeline check.
 

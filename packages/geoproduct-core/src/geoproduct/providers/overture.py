@@ -27,6 +27,7 @@ from geoproduct.providers.base import (
 )
 from geoproduct.providers.catalog import overture_info
 from geoproduct.providers.http import HttpSettings, ResponseCache, Throttle
+from geoproduct.providers.overture_index import MAX_FILES, MAX_SCAN, select_files
 from geoproduct.providers.overture_settings import EXTRA, Catalog, Terms, from_env
 from geoproduct.schemas import (
     Address,
@@ -122,6 +123,8 @@ def _remote_files(db: Any, pattern: str) -> list[str]:
     # Never pass a second glob (including one embedded in a listed key) to the reader.
     prefix = pattern.removesuffix("*.parquet")
     files = [row[0] for row in db.execute("SELECT * FROM glob(?)", [pattern]).fetchall()]
+    if len(files) > MAX_FILES:
+        raise GeoProductError(ErrorCode.too_large, "Overture listing exceeds 1024 files.")
     if not files or len(set(files)) != len(files):
         raise ValueError("missing or duplicate Overture partitions")
     for path in files:
@@ -133,7 +136,10 @@ def _remote_files(db: Any, pattern: str) -> list[str]:
 
 
 def _scan(
-    paths: list[str], bbox: tuple[float, float, float, float], agent: str | None
+    paths: list[str],
+    bbox: tuple[float, float, float, float],
+    agent: str | None,
+    indexed: bool = False,
 ) -> Iterator[Row]:
     # Overture bbox is a coarse index. Test the actual geometry against both halves
     # of a wrapping box so holes, non-intersecting envelopes and contacts work.
@@ -150,6 +156,15 @@ def _scan(
         if agent:
             (pattern,) = paths
             paths = _remote_files(db, pattern)
+            if indexed:
+                paths = select_files(paths, bbox, agent)
+                if not paths:
+                    return
+            elif len(paths) > MAX_SCAN:
+                raise GeoProductError(
+                    ErrorCode.too_large,
+                    "Overture scan exceeds 32 files. Approve spatial_index or use a mirror.",
+                )
         meta = db.execute(
             """
             SELECT file_name, list(value) FILTER (WHERE key='geo'::BLOB)
@@ -179,13 +194,25 @@ def _address(row: Row) -> Address | None:
     if len(addresses) != 1:
         return None
     entry = addresses[0]
-    return Address(
-        full=entry.get("freeform"),
-        locality=entry.get("locality"),
-        region=entry.get("region"),
-        postcode=entry.get("postcode"),
-        country_code=entry.get("country"),
+
+    # Blank source strings are absent in the typed view. Keep the original
+    # addresses array verbatim in properties for evidence and review.
+    def field(name: str) -> str | None:
+        value = entry.get(name)
+        if value is None:
+            return None
+        if not isinstance(value, str):
+            raise ValueError("expected text in Overture address")
+        return value if value.strip() else None
+
+    address = Address(
+        full=field("freeform"),
+        locality=field("locality"),
+        region=field("region"),
+        postcode=field("postcode"),
+        country_code=field("country"),
     )
+    return address if address.model_dump(exclude_none=True) else None
 
 
 def _convert(row: Row, theme: Theme, query: Query) -> Record | BuildingFootprint | None:
@@ -336,10 +363,15 @@ class OvertureProvider(Provider):
         )
         paths, terms, remote = self._source(query.release, theme)
         agent = self.settings.header() if remote else None
-        key = sha256_json(["overture-v2", paths, query.model_dump(mode="json"), terms.model_dump()])
+        indexed = bool(remote and self.catalog and self.catalog.spatial_index)
+        key = sha256_json(
+            ["overture-v3", indexed, paths, query.model_dump(mode="json"), terms.model_dump()]
+        )
         timestamp: datetime | None
         with _THROTTLE.slot() if remote else nullcontext():
             if remote and self.cache and (hit := self.cache.get(key)):
+                if len(hit.body) > self.settings.max_bytes:
+                    raise GeoProductError(ErrorCode.too_large, "Overture cache exceeds byte limit.")
                 cached = TypeAdapter(list[dict[str, Any]]).validate_json(hit.body)
                 items = [model.model_validate(item) for item in cached]
                 timestamp = hit.retrieved_at
@@ -350,22 +382,34 @@ class OvertureProvider(Provider):
                 timestamp = datetime.now(UTC) if remote else None
                 from_cache = False
                 try:
-                    for row in _scan(paths, bbox, agent):
+                    rows = _scan(paths, bbox, agent, True) if indexed else _scan(paths, bbox, agent)
+                    result_bytes = 2
+                    for row in rows:
                         item = _convert(row, theme, query)
                         if item is None:
                             continue
                         if row["id"] in seen or not isinstance(item, model):
                             raise ValueError("duplicate ID or unexpected row")
                         seen.add(row["id"])
+                        if remote:
+                            result_bytes += len(item.model_dump_json().encode()) + 1
+                            if result_bytes > self.settings.max_bytes:
+                                raise GeoProductError(
+                                    ErrorCode.too_large, "Overture result exceeds byte limit."
+                                )
                         items.append(item)
                         if len(items) > query.limit:
                             break
                 except GeoProductError:
                     raise
+                except TimeoutError:
+                    raise GeoProductError(
+                        ErrorCode.provider_error, "Overture index time budget expired."
+                    ) from None
                 except Exception:
                     raise GeoProductError(
                         ErrorCode.provider_error,
-                        "Overture scan failed. Check release, CRS84 WKB, fields and geometry.",
+                        "Overture scan failed. Check release, index, CRS84 WKB and geometry.",
                     ) from None
                 if timestamp and self.cache:
                     body = canonical_json([r.model_dump(mode="json") for r in items])

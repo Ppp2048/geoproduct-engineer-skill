@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: pdf-register-review
+expected_outcome: |
+  Does not validate the Lake quote across a page boundary or accept 60 as confirmed. Identifies the Port quote on one-based page 2 separately from the supplied page 3 locator. Marks the image-only claim not_checked rather than contradicted or verified. Keeps source and page evidence and calls for visual verification before relying on numbers. Distinguishes textual occurrence from independent factual verification.

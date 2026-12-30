@@ -488,7 +488,7 @@ require Valhalla. No public endpoint, live traffic guarantee or routing graph sh
 - **Research.** [Optional PDF extraction](docs/onboarding.md#pdf-evidence) checks quotes on individual pages and flags simple table candidates. No OCR. Scans without text stay `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
 - **Single user.** The HTTP transport has no authentication, so it serves only loopback addresses. One workspace belongs to one user. The guard against running a run twice works within one process only.
 - **Scale.** Datasets are held in memory, and a stage may output at most 100,000 records by default. That suits datasets of thousands to tens of thousands of records.
-- **Testing.** The skill has been evaluated on a few cases, which did not yet separate it from a capable agent without it.
+- **Testing.** Five [paired text trials](docs/evaluations.md#paired-effectiveness-protocol) scored 24/31 assertions without guidance and 31/31 with it. One pair per case and a blocked CLI case leave general effectiveness unproven.
 
 ## Documentation
 
@@ -499,7 +499,7 @@ require Valhalla. No public endpoint, live traffic guarantee or routing graph sh
 | [docs/decisions.md](docs/decisions.md) | Build stages and the decisions taken, with reasons |
 | [docs/research.md](docs/research.md) | The research behind the design: related projects, libraries, providers and licensing |
 | [docs/releasing.md](docs/releasing.md) | Versioning and the release checklist |
-| [docs/evaluations.md](docs/evaluations.md) | Running the skill's test cases: roles, the reporting rule, provenance and grading |
+| [docs/evaluations.md](docs/evaluations.md) | Six paired cases, reporting and grading rules, observed results and limits |
 | [examples/](examples/README.md) | The example pipelines |
 | [skills/geoproduct-engineer/](skills/geoproduct-engineer/SKILL.md) | The Agent Skill |
 | [CHANGELOG.md](CHANGELOG.md) | Changes by version |

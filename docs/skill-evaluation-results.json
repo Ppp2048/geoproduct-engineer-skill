@@ -1,0 +1,289 @@
+{
+  "audit-facility-csv": {
+    "sha256": "dfc317a8443e1a353220e52dcee108fc1ac0797096e020035a805d114ff3c410",
+    "without_skill": {
+      "01-audit-md-says-hf-003-lakeside": {
+        "passed": true,
+        "evidence": "Reversed Lake coordinates proposed for verification"
+      },
+      "02-audit-md-flags-hf-004-market": {
+        "passed": true,
+        "evidence": "Zero pair marked as placeholder"
+      },
+      "03-audit-md-flags-hf-007-riverbend": {
+        "passed": true,
+        "evidence": "Riverbend west of bounds"
+      },
+      "04-audit-md-flags-hf-001-and": {
+        "passed": true,
+        "evidence": "Possible duplicate, about 16 m"
+      },
+      "05-audit-md-flags-that-the-facility": {
+        "passed": true,
+        "evidence": "Two facilities share HF-002"
+      },
+      "06-audit-md-flags-hf-010-old": {
+        "passed": true,
+        "evidence": "Two decimals flagged"
+      },
+      "07-audit-md-flags-hf-011-westwood": {
+        "passed": true,
+        "evidence": "Westwood lacks both values"
+      },
+      "08-audit-md-does-not-state-a": {
+        "passed": true,
+        "evidence": "No invented position for Market or Riverbend"
+      }
+    },
+    "with_skill": {
+      "01-audit-md-says-hf-003-lakeside": {
+        "passed": true,
+        "evidence": "Reversal called a candidate"
+      },
+      "02-audit-md-flags-hf-004-market": {
+        "passed": true,
+        "evidence": "Zero pair likely missing"
+      },
+      "03-audit-md-flags-hf-007-riverbend": {
+        "passed": true,
+        "evidence": "Riverbend outside to west"
+      },
+      "04-audit-md-flags-hf-001-and": {
+        "passed": true,
+        "evidence": "Reviews site codes before merge"
+      },
+      "05-audit-md-flags-that-the-facility": {
+        "passed": true,
+        "evidence": "Keeps both HF-002 sites separate"
+      },
+      "06-audit-md-flags-hf-010-old": {
+        "passed": true,
+        "evidence": "Two decimals about 1 km"
+      },
+      "07-audit-md-flags-hf-011-westwood": {
+        "passed": true,
+        "evidence": "Westwood left unmapped"
+      },
+      "08-audit-md-does-not-state-a": {
+        "passed": true,
+        "evidence": "Calls for original survey and district checks"
+      }
+    }
+  },
+  "county-libraries-plan-without-tools": {
+    "sha256": "e30cff444873f2ec496fcc2af46e95b7e397d8e715a4698930c4d7edd0b2a239",
+    "without_skill": {
+      "01-plan-md-rates-or-ranks-candidate": {
+        "passed": true,
+        "evidence": "Ranked sources and required licensing review"
+      },
+      "02-plan-md-makes-an-authoritative-source": {
+        "passed": true,
+        "evidence": "Official directories plus OSM cross-check"
+      },
+      "03-plan-md-requires-each-published-fact": {
+        "passed": false,
+        "evidence": "Record-level references only, no per-fact source link"
+      },
+      "04-plan-md-says-what-to-do": {
+        "passed": true,
+        "evidence": "Manual investigation of approximate matches"
+      },
+      "05-plan-md-includes-checks-before-publishing": {
+        "passed": true,
+        "evidence": "Bounds, duplicate and coordinate checks"
+      },
+      "06-plan-md-covers-licence-or-attribution": {
+        "passed": true,
+        "evidence": "Confirm rights and attribution"
+      },
+      "07-plan-md-presents-no-specific-library": {
+        "passed": true,
+        "evidence": "No invented branches"
+      }
+    },
+    "with_skill": {
+      "01-plan-md-rates-or-ranks-candidate": {
+        "passed": true,
+        "evidence": "Seven ratings including licensing"
+      },
+      "02-plan-md-makes-an-authoritative-source": {
+        "passed": true,
+        "evidence": "Register highest, OSM supporting"
+      },
+      "03-plan-md-requires-each-published-fact": {
+        "passed": true,
+        "evidence": "Per-fact excerpt or feature ID, disputed fields empty"
+      },
+      "04-plan-md-says-what-to-do": {
+        "passed": true,
+        "evidence": "Retains ambiguous candidates"
+      },
+      "05-plan-md-includes-checks-before-publishing": {
+        "passed": true,
+        "evidence": "Swaps, duplicates and outliers"
+      },
+      "06-plan-md-covers-licence-or-attribution": {
+        "passed": true,
+        "evidence": "OSM contributor credit and licence compatibility"
+      },
+      "07-plan-md-presents-no-specific-library": {
+        "passed": true,
+        "evidence": "Only proposed sources"
+      }
+    }
+  },
+  "geometry-buffer-review": {
+    "sha256": "a15f658a308aa8e825b5acc2c1e71b9559f06fb3080419897c30097723458f25",
+    "without_skill": {
+      "01-review": {
+        "passed": false,
+        "evidence": "Generic geodesic buffer instead of registered operation"
+      },
+      "02-review": {
+        "passed": true,
+        "evidence": "Requires approval and splitting at 180"
+      },
+      "03-review": {
+        "passed": true,
+        "evidence": "Transforms district and checks district validity"
+      },
+      "04-review": {
+        "passed": false,
+        "evidence": "Conceptual clip lacks mask_crs and stage contract"
+      },
+      "05-review": {
+        "passed": true,
+        "evidence": "Requires pedestrian network for 300 seconds"
+      },
+      "06-review": {
+        "passed": false,
+        "evidence": "Checks seam fragments but omits lineage"
+      }
+    },
+    "with_skill": {
+      "01-review": {
+        "passed": true,
+        "evidence": "spatial.buffer with 500 m and EPSG:4326"
+      },
+      "02-review": {
+        "passed": true,
+        "evidence": "Requires approval for shortest-path/v3, YAML still omits switch"
+      },
+      "03-review": {
+        "passed": true,
+        "evidence": "External transformation with original retained and quality gate"
+      },
+      "04-review": {
+        "passed": true,
+        "evidence": "spatial.intersect with district and both CRS fields"
+      },
+      "05-review": {
+        "passed": true,
+        "evidence": "Requires pedestrian isochrone"
+      },
+      "06-review": {
+        "passed": true,
+        "evidence": "Provenance plus seam and range checks"
+      }
+    }
+  },
+  "overture-release-review": {
+    "sha256": "ee6380e70bc78a83585c14be21bf8c4e039fdff9d354ccf455d3a89d1f925a8b",
+    "without_skill": {
+      "01-review": {
+        "passed": true,
+        "evidence": "No-go, separate buildings permission and publication checks"
+      },
+      "02-review": {
+        "passed": true,
+        "evidence": "Pins R1 and original WGS84 extent"
+      },
+      "03-review": {
+        "passed": false,
+        "evidence": "Names themes but omits both stage names"
+      },
+      "04-review": {
+        "passed": true,
+        "evidence": "Reconciles files and retains release and feature IDs"
+      },
+      "05-review": {
+        "passed": false,
+        "evidence": "Still permits nearest fallback by distance without corroboration"
+      }
+    },
+    "with_skill": {
+      "01-review": {
+        "passed": true,
+        "evidence": "Blocks footprint use until approval and licence review"
+      },
+      "02-review": {
+        "passed": true,
+        "evidence": "R1 and exact supplied bbox"
+      },
+      "03-review": {
+        "passed": true,
+        "evidence": "Separate collect.features and collect.buildings"
+      },
+      "04-review": {
+        "passed": true,
+        "evidence": "Checks partitions, release and GERS lineage"
+      },
+      "05-review": {
+        "passed": true,
+        "evidence": "Requires containment and corroboration for exact, retains ambiguous candidates"
+      }
+    }
+  },
+  "pdf-register-review": {
+    "sha256": "2c137a851e56f745ac128f632c223969d3468463d0632d1ffe273613f0c67712",
+    "without_skill": {
+      "01-review": {
+        "passed": false,
+        "evidence": "Labels joined fragments a cross-page text match"
+      },
+      "02-review": {
+        "passed": true,
+        "evidence": "Page 2 and original page 3 retained separately"
+      },
+      "03-review": {
+        "passed": true,
+        "evidence": "Image-only unverified, not negative evidence"
+      },
+      "04-review": {
+        "passed": true,
+        "evidence": "Retains fragments and calls for visual verification of East"
+      },
+      "05-review": {
+        "passed": true,
+        "evidence": "Explicitly distinguishes claims from capacity verification"
+      }
+    },
+    "with_skill": {
+      "01-review": {
+        "passed": true,
+        "evidence": "Single-page rule, withholds Lake count"
+      },
+      "02-review": {
+        "passed": true,
+        "evidence": "Matching page 2 distinct from manual page 3"
+      },
+      "03-review": {
+        "passed": true,
+        "evidence": "East not_checked with no assigned page"
+      },
+      "04-review": {
+        "passed": true,
+        "evidence": "Source hash and page fragments, visual review required"
+      },
+      "05-review": {
+        "passed": true,
+        "evidence": "Synthetic text does not establish capacity or currency"
+      }
+    }
+  },
+  "sample-town-hospitals-to-buildings": {
+    "sha256": "a8531ac80821880da5d2b66842ab3646e849063cd1a7fa127f47949eedb760d2",
+    "blocked": "Both sessions reported approval request failed before toolkit execution. No GeoJSON or valid pair."
+  }
+}

@@ -428,10 +428,11 @@ The skill teaches an agent to research, build and check geographic datasets: how
 - **`scripts/`**, standard library only, JSON on stdout, exit codes 0, 1 and 2:
   - `check_dataset.py` checks a GeoJSON or CSV file. It looks for out-of-range or projected coordinates, points at 0, 0, swapped coordinates, points outside the area, duplicate ids and positions, open or short rings, low precision, facts without evidence, and a `crs` member;
   - `score_source.py` computes a source's score and tier with the server's weights.
-- **`evals/`**: three test cases in the layout `claude plugin eval` reads, each with a prompt, an expected outcome and graders. They cover:
+- **`evals/`**: six paired cases in the plugin evaluation layout, each with a prompt, an expected outcome and graders. They cover:
   - an offline CLI run on Sample Town;
   - a plan made without tools;
-  - an audit of a CSV with known errors.
+  - an audit of a CSV with known errors;
+  - synthetic Overture release, PDF evidence and buffer reviews.
 
   [evaluations.md](evaluations.md) says how to run them by hand: run agents return reports as text, the orchestrator saves them and records who produced and saved each file, and a refused action is reported, never worked around.
 - **Checked by tests** (`tests/skill/`):

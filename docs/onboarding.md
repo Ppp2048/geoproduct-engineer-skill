@@ -445,3 +445,9 @@ previous and latest.
 Read changes.md and changes.json in the stage folder. Check rejected rows,
 filters, dates and credits before interpreting differences. Point distances
 measure coordinate changes. They cannot establish why a location changed.
+
+## Evaluate the skill
+
+From the checkout, run `python tools/skill_trials.py` to check the recorded
+paired scores offline. Follow the [trial protocol](evaluations.md#paired-effectiveness-protocol)
+for new sessions. The score command never launches an agent.

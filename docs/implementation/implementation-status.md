@@ -445,3 +445,10 @@ and `test_changes.py` for saved runs, checkpoint corruption, stable IDs,
 building decisions, typed attributes, invalid coordinates and seam cases.
 Requires comparable ID namespaces and coverage. No fuzzy resolution,
 source-table diff, trend scheduling or independent raw artifact reader.
+
+## Task 9 - Skill effectiveness (Phase 12, partial)
+
+Six cases have a [paired protocol](../evaluations.md#paired-effectiveness-protocol).
+Five advisory pairs were graded (24/31 without guidance, 31/31 with it).
+The Sample Town matched CLI trial remains blocked by harness shell approvals.
+No general improvement, automatic invocation or cross-model result is established.

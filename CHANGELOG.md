@@ -4,6 +4,9 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Limit public Overture downloads and worker execution per scan. Re-sync the
+  Overture extra for the metered fsspec reader. See [limits](docs/configuration.md#overture-maps).
+
 - Add opt-in Overture STAC pruning, remote file and result limits, and live
   checks for buildings, places and transportation. Remote scans of more than
   32 partitions now require an index that narrows the selection or a local

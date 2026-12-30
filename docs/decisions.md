@@ -1,5 +1,18 @@
 # Status and decisions
 
+## Public Overture download and execution budgets
+
+Run remote collection in a disposable Python process. Give DuckDB opaque file
+handles backed by an optional fsspec filesystem. Only the provider issues HTTPS
+requests. Bind ranges to the listing ETag and size, reject redirects and unexpected
+responses, and reserve bytes before accepting bodies. Counting result rows or
+declared object sizes alone cannot limit repeated remote range reads.
+
+Transfer only a bounded JSON result after successful exit. The parent owns the
+deadline, cache and temporary directory. A timeout kills the process even during
+native work. Abrupt parent death and hostile same-user interference are outside
+this contract. See [operator limits](configuration.md#overture-maps).
+
 ## Indexed public Overture reads
 
 An optional operator setting permits the release STAC index host. Compute item

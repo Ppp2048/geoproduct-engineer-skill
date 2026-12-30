@@ -142,6 +142,7 @@ def test_result_budget_rejects_without_caching(tmp_path, monkeypatch):
         calls.append(args)
         yield {"id": "abc", "geometry": Point(2, 3).wkb}
 
+    monkeypatch.setattr(overture, "execute", lambda scan, deadline: overture.collect_bytes(scan))
     monkeypatch.setattr(overture, "_scan", scan)
     original = provider.settings
     provider.settings = replace(original, max_bytes=2)
@@ -162,23 +163,18 @@ def test_result_budget_rejects_without_caching(tmp_path, monkeypatch):
 def test_remote_scan_fails_before_parquet_without_permission(monkeypatch):
     from contextlib import nullcontext
 
-    class Listing:
-        def execute(self, sql, args):
-            assert "glob(" in sql
-            return self
+    from geoproduct.providers import overture_io
 
-        def fetchall(self):
-            return [(PATH,)]
-
-    monkeypatch.setattr(overture, "_connection", lambda agent: nullcontext(Listing()))
+    monkeypatch.setattr(overture_io, "partitions", lambda *_: nullcontext({PATH: PATH}))
+    monkeypatch.setattr(overture, "_connection", lambda _: nullcontext(None))
     monkeypatch.setattr(overture, "MAX_SCAN", 0)
     pattern = PATH.rsplit("/", 1)[0] + "/*.parquet"
     with pytest.raises(GeoProductError) as caught:
-        list(overture._scan([pattern], AREA, "tests/1"))
+        list(overture._scan([pattern], AREA, "tests/1", False, index.Budget(100)))
     assert caught.value.code == ErrorCode.too_large
     monkeypatch.setattr(overture, "select_files", lambda *_: [])
-    assert list(overture._scan([pattern], AREA, "tests/1", True)) == []
+    assert list(overture._scan([pattern], AREA, "tests/1", True, index.Budget(100))) == []
     monkeypatch.setattr(overture, "MAX_FILES", 0)
     with pytest.raises(GeoProductError) as listing:
-        list(overture._scan([pattern], AREA, "tests/1", True))
+        list(overture._scan([pattern], AREA, "tests/1", True, index.Budget(100)))
     assert listing.value.code == ErrorCode.too_large

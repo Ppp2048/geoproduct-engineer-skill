@@ -8,6 +8,7 @@ import math
 import re
 import time
 from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 from typing import Any
 
 import httpx2
@@ -28,25 +29,58 @@ _KEY = re.compile(
 type Bounds = tuple[float, float, float, float]
 
 
-def _item(client: httpx2.Client, path: str, deadline: float) -> tuple[Bounds, int]:
+class Budget:
+    """One counter per scan, shared by listing, index threads and range reads."""
+
+    def __init__(self, limit: int):
+        self.remaining = limit
+        self.lock = Lock()
+        self.exhausted = False
+
+    def charge(self, size: int) -> None:
+        with self.lock:
+            if size < 0 or size > self.remaining or self.exhausted:
+                self.exhausted = True
+                raise GeoProductError(ErrorCode.too_large, "Overture download budget exceeded.")
+            self.remaining -= size
+
+    def metadata(self, response: httpx2.Response, limit: int) -> bytes:
+        if (
+            response.status_code != 200
+            or response.headers.get("content-encoding", "identity") != "identity"
+        ):
+            raise ValueError("unavailable Overture metadata")
+        # Reserve before reading, even for chunked metadata. Concurrent readers
+        # cannot each spend the same remaining bytes.
+        expected = response.headers.get("content-length")
+        reserved = int(expected) if expected is not None else limit
+        if not 0 <= reserved <= limit:
+            raise GeoProductError(ErrorCode.too_large, "Overture metadata exceeds item limit.")
+        self.charge(reserved)
+        body = bytearray()
+        for chunk in response.iter_raw():
+            if len(body) + len(chunk) > reserved:
+                raise GeoProductError(ErrorCode.too_large, "Overture metadata exceeds item limit.")
+            body.extend(chunk)
+        if expected is not None and len(body) != reserved:
+            raise ValueError("short Overture metadata")
+        with self.lock:
+            self.remaining += reserved - len(body)
+        return bytes(body)
+
+
+def _item(
+    client: httpx2.Client, path: str, deadline: float, budget: Budget | None = None
+) -> tuple[Bounds, int]:
     match = _KEY.fullmatch(path)
     if not match:
         raise ValueError("unsupported indexed partition")
     release, theme, kind, part = match.groups()
     url = f"{_ROOT}/{release}/{theme}/{kind}/{part}/{part}.json"
     with client.stream("GET", url) as response:
-        if (
-            response.status_code != 200
-            or response.headers.get("content-encoding", "identity") != "identity"
-        ):
-            raise ValueError("unavailable STAC metadata")
-        body = bytearray()
-        for data in response.iter_raw():
-            if time.monotonic() >= deadline:
-                raise TimeoutError
-            if len(body) + len(data) > MAX_ITEM:
-                raise GeoProductError(ErrorCode.too_large, "Overture index item exceeds 32 KiB.")
-            body.extend(data)
+        body = (budget or Budget(MAX_ITEM)).metadata(response, MAX_ITEM)
+        if time.monotonic() >= deadline:
+            raise TimeoutError
     item: dict[str, Any] = json.loads(body)
     asset = item["assets"]["aws"]
     size = asset["file:size"]
@@ -68,8 +102,11 @@ def _item(client: httpx2.Client, path: str, deadline: float) -> tuple[Bounds, in
     return (bbox[0], bbox[1], bbox[2], bbox[3]), size
 
 
-def select_files(files: list[str], area: Bounds, agent: str) -> list[str]:
+def select_files(
+    files: list[str], area: Bounds, agent: str, budget: Budget | None = None
+) -> list[str]:
     west, south, east, north = area
+    budget = budget or Budget(512 * 1024**2)
     selected = []
     total = 0
     deadline = time.monotonic() + 300
@@ -86,7 +123,7 @@ def select_files(files: list[str], area: Bounds, agent: str) -> list[str]:
             if time.monotonic() >= deadline:
                 raise TimeoutError
             batch = files[offset : offset + 4]
-            jobs = [pool.submit(_item, client, path, deadline) for path in batch]
+            jobs = [pool.submit(_item, client, path, deadline, budget) for path in batch]
             for path, job in zip(batch, jobs, strict=True):
                 (left, bottom, right, top), size = job.result()
                 if bottom > north or top < south:

@@ -3,8 +3,9 @@
 import importlib
 import json
 import re
-from collections.abc import Iterator, Mapping
-from contextlib import nullcontext
+import time
+from collections.abc import Generator, Mapping
+from contextlib import ExitStack, nullcontext
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -27,8 +28,9 @@ from geoproduct.providers.base import (
 )
 from geoproduct.providers.catalog import overture_info
 from geoproduct.providers.http import HttpSettings, ResponseCache, Throttle
-from geoproduct.providers.overture_index import MAX_FILES, MAX_SCAN, select_files
+from geoproduct.providers.overture_index import MAX_FILES, MAX_SCAN, Budget, select_files
 from geoproduct.providers.overture_settings import EXTRA, Catalog, Terms, from_env
+from geoproduct.providers.overture_worker import Scan, execute, remaining
 from geoproduct.schemas import (
     Address,
     AttributeValue,
@@ -119,10 +121,9 @@ def _check_metadata(raw: bytes) -> None:
         raise ValueError("expected planar CRS84 WKB")
 
 
-def _remote_files(db: Any, pattern: str) -> list[str]:
+def _remote_files(files: list[str], pattern: str) -> list[str]:
     # Never pass a second glob (including one embedded in a listed key) to the reader.
     prefix = pattern.removesuffix("*.parquet")
-    files = [row[0] for row in db.execute("SELECT * FROM glob(?)", [pattern]).fetchall()]
     if len(files) > MAX_FILES:
         raise GeoProductError(ErrorCode.too_large, "Overture listing exceeds 1024 files.")
     if not files or len(set(files)) != len(files):
@@ -139,8 +140,9 @@ def _scan(
     paths: list[str],
     bbox: tuple[float, float, float, float],
     agent: str | None,
-    indexed: bool = False,
-) -> Iterator[Row]:
+    indexed: bool,
+    budget: Budget,
+) -> Generator[Row]:
     # Overture bbox is a coarse index. Test the actual geometry against both halves
     # of a wrapping box so holes, non-intersecting envelopes and contacts work.
     west, south, east, north = bbox
@@ -152,12 +154,15 @@ def _scan(
             AND bbox.ymax >= ? AND ST_Intersects(ST_GeomFromWKB(geometry),
                 ST_MakeEnvelope(?,?,?,?)))""")
         args.extend([hi, lo, north, south, lo, south, hi, north])
-    with _connection(agent) as db:
+    from geoproduct.providers.overture_io import partitions
+
+    with _connection(None) as db, ExitStack() as stack:
         if agent:
+            names = stack.enter_context(partitions(db, agent, paths[0], budget))
             (pattern,) = paths
-            paths = _remote_files(db, pattern)
+            paths = _remote_files(list(names), pattern)
             if indexed:
-                paths = select_files(paths, bbox, agent)
+                paths = select_files(paths, bbox, agent, budget)
                 if not paths:
                     return
             elif len(paths) > MAX_SCAN:
@@ -165,6 +170,7 @@ def _scan(
                     ErrorCode.too_large,
                     "Overture scan exceeds 32 files. Approve spatial_index or use a mirror.",
                 )
+            paths = [names[path] for path in paths]
         meta = db.execute(
             """
             SELECT file_name, list(value) FILTER (WHERE key='geo'::BLOB)
@@ -278,6 +284,57 @@ def _convert(row: Row, theme: Theme, query: Query) -> Record | BuildingFootprint
     )
 
 
+def _collect[T: (Record, BuildingFootprint)](scan: Scan, model: type[T]) -> list[T]:
+    items: list[T] = []
+    seen = set()
+    bbox = scan.query.area.bbox
+    if not bbox:
+        raise _invalid("Missing Overture bbox.")
+    rows = _scan(scan.paths, bbox, scan.agent, scan.indexed, Budget(scan.max_download_bytes))
+    result_bytes = 2
+    try:
+        for row in rows:
+            item = _convert(row, scan.theme, scan.query)
+            if item is None:
+                continue
+            if row["id"] in seen or not isinstance(item, model):
+                raise ValueError("duplicate ID or unexpected row")
+            seen.add(row["id"])
+            if scan.agent:
+                result_bytes += len(item.model_dump_json().encode()) + 1
+                if result_bytes > scan.max_result_bytes:
+                    raise GeoProductError(
+                        ErrorCode.too_large, "Overture result exceeds byte limit."
+                    )
+            items.append(item)
+            if len(items) > scan.query.limit:
+                break
+    finally:
+        rows.close()
+    return items
+
+
+def collect_bytes(scan: Scan) -> bytes:
+    try:
+        items: list[BuildingFootprint] | list[Record]
+        if isinstance(scan.query, BuildingQuery):
+            items = _collect(scan, BuildingFootprint)
+        else:
+            items = _collect(scan, Record)
+        return canonical_json([r.model_dump(mode="json") for r in items])
+    except GeoProductError:
+        raise
+    except TimeoutError:
+        raise GeoProductError(
+            ErrorCode.timeout, "Overture index deadline expired.", retryable=False
+        ) from None
+    except Exception:
+        raise GeoProductError(
+            ErrorCode.provider_error,
+            "Overture scan failed. Check release, index, CRS84 WKB and geometry.",
+        ) from None
+
+
 class OvertureProvider(Provider):
     def __init__(
         self,
@@ -347,6 +404,7 @@ class OvertureProvider(Provider):
     def _read[T: (Record, BuildingFootprint)](
         self, query: Query, model: type[T]
     ) -> ProviderResult[T]:
+        deadline = time.monotonic() + (self.catalog.timeout_seconds if self.catalog else 600)
         bbox = query.area.bbox
         if (
             not query.release
@@ -365,10 +423,10 @@ class OvertureProvider(Provider):
         agent = self.settings.header() if remote else None
         indexed = bool(remote and self.catalog and self.catalog.spatial_index)
         key = sha256_json(
-            ["overture-v3", indexed, paths, query.model_dump(mode="json"), terms.model_dump()]
+            ["overture-v4", indexed, paths, query.model_dump(mode="json"), terms.model_dump()]
         )
         timestamp: datetime | None
-        with _THROTTLE.slot() if remote else nullcontext():
+        with _THROTTLE.slot(deadline=deadline) if remote else nullcontext():
             if remote and self.cache and (hit := self.cache.get(key)):
                 if len(hit.body) > self.settings.max_bytes:
                     raise GeoProductError(ErrorCode.too_large, "Overture cache exceeds byte limit.")
@@ -377,29 +435,25 @@ class OvertureProvider(Provider):
                 timestamp = hit.retrieved_at
                 from_cache = True
             else:
-                items = []
-                seen = set()
                 timestamp = datetime.now(UTC) if remote else None
                 from_cache = False
+                scan = Scan(
+                    query=query,
+                    theme=theme,
+                    paths=paths,
+                    agent=agent,
+                    indexed=indexed,
+                    max_download_bytes=self.catalog.max_download_bytes if self.catalog else 0,
+                    max_result_bytes=self.settings.max_bytes,
+                )
                 try:
-                    rows = _scan(paths, bbox, agent, True) if indexed else _scan(paths, bbox, agent)
-                    result_bytes = 2
-                    for row in rows:
-                        item = _convert(row, theme, query)
-                        if item is None:
-                            continue
-                        if row["id"] in seen or not isinstance(item, model):
-                            raise ValueError("duplicate ID or unexpected row")
-                        seen.add(row["id"])
-                        if remote:
-                            result_bytes += len(item.model_dump_json().encode()) + 1
-                            if result_bytes > self.settings.max_bytes:
-                                raise GeoProductError(
-                                    ErrorCode.too_large, "Overture result exceeds byte limit."
-                                )
-                        items.append(item)
-                        if len(items) > query.limit:
-                            break
+                    if remote:
+                        body = execute(scan, deadline)
+                        rows = TypeAdapter(list[dict[str, Any]]).validate_json(body)
+                        items = [model.model_validate(row) for row in rows]
+                        remaining(deadline)
+                    else:
+                        items = _collect(scan, model)
                 except GeoProductError:
                     raise
                 except TimeoutError:
@@ -411,10 +465,10 @@ class OvertureProvider(Provider):
                         ErrorCode.provider_error,
                         "Overture scan failed. Check release, index, CRS84 WKB and geometry.",
                     ) from None
-                if timestamp and self.cache:
-                    body = canonical_json([r.model_dump(mode="json") for r in items])
-                    if len(body) <= self.settings.max_bytes:
-                        self.cache.put(key, paths[0], body, timestamp)
+                if remote and timestamp and self.cache and len(body) <= self.settings.max_bytes:
+                    self.cache.put(key, paths[0], body, timestamp)
+        if remote:
+            remaining(deadline)
         return ProviderResult(
             items=items[: query.limit],
             provider="overture",

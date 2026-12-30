@@ -134,3 +134,6 @@ The server counts up to 100 queries per travel stage before retries.
 Use pipeline tools for STAC enrichment. Confirm the approved collection,
 time, coordinates and byte and pixel limits with the user. Every STAC run
 requires confirmation. Do not raise limits silently.
+
+For HTML review use the pipeline tools with `export.map_preview` on a records
+stage. Report the output path. Keep tiles off unless explicitly approved.

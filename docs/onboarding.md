@@ -376,3 +376,38 @@ approval and `confirm_large: true`. Hard ceilings are 32 MiB of asset responses
 and 4,000,000 requested pixels. The minimum asset budget is 256 KiB.
 MCP also requires run confirmation even for small jobs. See the
 [grid and service limits](architecture.md#raster-input).
+
+## Map preview
+
+Run `uv run python tools/start.py demo --map-preview sample.html` and open
+the new file locally. The destination must be new. Without the flag, demo
+still uses a disposable workspace. Try switching to Building match and
+selecting a record to see evidence. The example is synthetic.
+
+For your own records, append a stage after quality checks. Replace scored
+with your validated records stage ID.
+
+```yaml
+- id: preview
+  uses: export.map_preview
+  input: scored
+  with:
+    name: review
+    title: Facility review
+    color_by: confidence
+```
+
+Use `color_by: match` to start in building-match mode. The HTML file appears
+in the stage folder. It includes coordinates, excerpts, evidence notes and
+source references. Check privacy, rights and attribution before sharing.
+The map needs WebGL and JavaScript. The list supports evidence inspection
+without WebGL. Missing or unchecked fields remain visible.
+
+The default file works offline. For an optional basemap, an operator must
+set `GEOPRODUCT_PREVIEW_TILES` to an approved HTTPS URL ending in
+`/{z}/{x}/{y}.png` (also jpg or webp) and `GEOPRODUCT_PREVIEW_ATTRIBUTION`
+to the required credit. No query strings, keys or credentials. Set
+`basemap: true` in the stage and obtain permission before enabling tiles
+in the viewer. The tile server must allow CORS from a local file and permit
+this use. It will receive tile coordinates and your IP. See
+[limits](architecture.md#html-review-maps).

@@ -1,0 +1,22 @@
+<header>
+  <div class="brand"><svg viewBox="0 0 36 36" aria-hidden="true"><path d="M3 22l15 8 15-8m-30-6 15 8 15-8M3 10l15 8 15-8-15-8Z" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/></svg>GeoProduct</div>
+  <h1 id="title"></h1><button id="credits">Sources &amp; credits</button>
+</header>
+<main>
+  <aside>
+    <section><div class="eyebrow">Record review</div><h2 id="totals"></h2>
+    <label for="mode">Colour by</label><select id="mode"><option value="confidence">Confidence</option><option value="match">Building match</option></select>
+    <div id="legend"></div>
+    <input id="filter" type="search" aria-label="Filter records" placeholder="Search by name or ID">
+    </section>
+    <div id="list"></div>
+  </aside>
+  <article>
+    <div id="map" aria-label="Interactive evidence map"></div>
+    <div id="controls"><button id="fit">Fit records</button><button id="toggle" hidden>Enable tiles</button></div>
+    <div id="notice" role="status">Preparing map…</div>
+    <footer><span id="network">Offline · No basemap</span><span id="attribution"></span></footer>
+  </article>
+</main>
+<dialog><form method="dialog"><button>Close</button></form><div id="details"></div></dialog>
+<noscript>Enable JavaScript to inspect this local review.</noscript>

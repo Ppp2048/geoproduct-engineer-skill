@@ -74,6 +74,7 @@ Kinds: `records`, `buildings`, `report`, `files`. A parameter in **bold** is req
 | `quality.gate` | report → report | `min_score`, `max_error_share`, `max_unresolved_share`, `max_conflicting_share`, `min_evidence_coverage`, `fail_on_checks` |
 | `report.quality` | report → files | `name`, `copy_to`, `overwrite` [false], `max_findings` [50] |
 | `export.geojson` | records → files | `name`, `copy_to`, `overwrite` [false], `include_provenance` [true], `description` |
+| `export.map_preview` | records to files | `name`, `title`, `color_by` (confidence or match), `basemap` [false], `copy_to`, `overwrite` [false] |
 | `export.csv` | records → files | `name`, `copy_to`, `overwrite` [false], `attributes` [all], `geometry` [point; or wkt, none] |
 
 Validation rules in `validate.dataset` take the form `{name, kind: near | within | not_within, reference: {stage: id}, max_distance_m (near only), categories, reference_categories, severity: error | warning}`.

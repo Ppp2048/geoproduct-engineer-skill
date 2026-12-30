@@ -256,7 +256,7 @@ The function receives `(ctx, input, params)` and returns a `StageResult` with th
 | Raster enrichment | `enrich.raster_sample`, `enrich.zonal_stats` | One selected COG, offline verification |
 | Network travel | `enrich.route`, `spatial.isochrone` | Live engine validation |
 | Quality | `quality.confidence` (per record), `validate.dataset` (dataset score and findings), `quality.gate` | |
-| Output | `export.geojson` (with a dataset manifest), `export.csv`, `report.quality` (Markdown and JSON) | `export.json`, `export.gpkg` (extra) |
+| Output | `export.geojson` (with a dataset manifest), `export.csv`, `export.map_preview`, `report.quality` (Markdown and JSON) | `export.json`, `export.gpkg` (extra) |
 
 Source evaluation needs no stage: the agent's ratings travel on each `Source`, and the score is derived from them (decision 15). The `register_source` tool records them.
 
@@ -618,3 +618,30 @@ response bytes including metadata. This cannot bound native decoder memory,
 internal block expansion, network framing or elapsed time. Cancellation is
 cooperative between reads. Use trusted imagery sources. No native sandbox.
 Start a fresh run to refresh a completed stage.
+
+## HTML review maps
+
+A retry-unsafe output stage validates two-dimensional WGS84 records with the
+existing v3 checks and publishes through the ordinary file coordinator. The
+map rejects uncut crossings, invalid topology and latitudes outside Web Mercator.
+Records without positions stay in the list. V3 geometry budgets apply alongside
+limits of 10,000 records and 16 MiB of encoded review data. The stage keeps
+only reviewed fields, referenced evidence and source metadata. Source references,
+coordinates, notes and excerpts can still be sensitive.
+
+Data is inert JSON with escaped markup. Render user text through DOM text nodes.
+Script hashes restrict execution. By default the page disallows external
+connections. The optional raster source accepts only an operator-declared
+HTTPS XYZ template with credits. A reader must approve sending the viewed
+area. Tile fetches omit credentials and referrers and reject redirects.
+Turning tiles off removes that layer. It cannot retract earlier requests.
+
+The core wheel ships gzip copies of the dist JS and CSS from
+[maplibre-gl 5.24.2](https://www.npmjs.com/package/maplibre-gl/v/5.24.2).
+The npm tarball SHA-256 is
+`9acd4870b0f816917054f45f2a8bf9525712a04bd3c1f75ed1c48a8ec0d1c00b`.
+For updates verify the tarball, compress both dist files with gzip mtime zero,
+retain dist/LICENSE.txt, update NOTICE and rerun browser and wheel checks.
+The exported script omits the external source map directive. No Node runtime
+or remote script is required. Client-side hashes do not authenticate a
+tampered HTML file. Only open trusted files.

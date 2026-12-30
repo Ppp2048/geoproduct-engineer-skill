@@ -25,6 +25,7 @@ from geoproduct.stages.prepare import (
     geocode_records,
     normalize_records,
 )
+from geoproduct.stages.preview import export_map_preview
 from geoproduct.stages.quality import quality_confidence, quality_gate, validate_dataset
 from geoproduct.stages.raster import raster_sample, zonal_stats
 from geoproduct.stages.spatial import enrich_measure, enrich_nearby, enrich_within, match_buildings
@@ -55,6 +56,7 @@ BUILTIN_STAGES = (
     quality_confidence,
     validate_dataset,
     quality_gate,
+    export_map_preview,
     export_geojson,
     export_csv,
     report_quality,

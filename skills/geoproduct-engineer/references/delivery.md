@@ -98,3 +98,8 @@ Review coordinate disclosure before sharing the dataset and evidence.
 For raster estimates retain the item and asset href, observation time, ETag,
 licence, attribution, band, CRS, window, resampling, nodata and cell counts.
 Distinguish a raw value from a calibrated measurement.
+
+For visual review, use `export.map_preview` on validated records. Keep the
+evidence and source credits in the HTML. Explain missing locations, estimates
+and conflicts. Review disclosure before sharing. Leave external tiles off
+unless the operator and viewer approve. Retain GeoJSON for data exchange.

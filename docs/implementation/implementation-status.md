@@ -18,8 +18,17 @@ project acquisition lifecycle.
 
 Offline checks cover WGS84 geometry intersection, holes, seam queries, provider
 resolution, theme terms, failure paths, cache reuse and MCP approval. The operator
-declares permission per release and theme. Live public bucket performance, actual
-contributor obligations, platform parity and large-release resource use remain open.
+declares permission per release and theme. Remote scans resolve one list of
+approved partition names for metadata and data. Regressions cover unexpected keys,
+duplicate files, same-count substitution and ambiguous metadata.
+
+On Windows with Python 3.12, the [opt-in live test](../../tests/live/test_overture.py)
+collected and reopened four Monaco division areas from public release
+`2026-12-16.0`. It checked the release, declared licence and attribution, unique
+GERS IDs, geometry intersections and source evidence. A separate provider probe
+confirmed a cache hit. This does not establish completeness, legal sufficiency,
+immutable object contents, other live themes or live platform parity. The small
+query still took minutes. Transfer and total duration remain uncapped.
 
 Preview integration uses lazy metadata for fixture, Nominatim, Overpass and
 Overture. Discovery and estimates avoid runtime imports. The planner and doctor

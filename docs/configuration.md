@@ -97,6 +97,25 @@ illustrates the structure with an intentionally empty allowlist.
   Eligible results use the workspace cache and configured TTL. A stage checkpoint
   can outlive cache entries. Start a fresh run after changing catalogue terms or files.
 
+Remote scans list partitions once. Each key must name a direct Parquet file
+under the approved prefix with a simple ASCII name (letters, digits, underscores,
+hyphens and interior dots). Metadata and rows use the same file list. This
+assumes the release remains immutable during the read. The provider cache key
+has changed. Existing run checkpoints are unaffected.
+
+To exercise public divisions collection and reopen its output, review the
+[theme credits](https://docs.overturemaps.org/attribution/), configure the network
+catalogue above with a current pinned release, ODbL-1.0 and full attribution for
+`divisions`, and set a contact user agent. Then run in a dedicated shell:
+
+```sh
+GEOPRODUCT_LIVE_OVERTURE=1 uv run --locked --all-packages --extra overture pytest -s -m live tests/live/test_overture.py
+```
+
+This requests a small area in Monaco and rejects truncated results. Allow for
+minutes of network activity even with a small output. The ordinary live-service
+flag alone does not authorize this scan.
+
 The reader accepts GeoParquet 1.0 or 1.1 with planar WKB, a `geometry` column in
 longitude/latitude CRS84, and Overture's `bbox` index. It trusts index bounds and
 tests actual intersections including boundary contacts. Use explicitly split shapes

@@ -1,5 +1,12 @@
 # Status and decisions
 
+## Public Overture partition identity
+
+Resolve a fixed release and theme glob once per uncached scan. Validate every key
+before metadata access and require exactly one geo entry per listed file before
+reading rows. Repeated listings and count comparisons cannot detect same-size
+substitution. This binds names, not object bytes. No claim of S3 snapshot isolation.
+
 ## Phase status
 
 | Stage | Scope | Status |

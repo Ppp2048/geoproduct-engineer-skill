@@ -256,7 +256,7 @@ The function receives `(ctx, input, params)` and returns a `StageResult` with th
 | Raster enrichment | `enrich.raster_sample`, `enrich.zonal_stats` | One selected COG, offline verification |
 | Network travel | `enrich.route`, `spatial.isochrone` | Live engine validation |
 | Quality | `quality.confidence` (per record), `validate.dataset` (dataset score and findings), `quality.gate` | |
-| Output | `export.geojson` (with a dataset manifest), `export.csv`, `export.geopackage`, `export.geoparquet`, `export.map_preview`, `report.quality` (Markdown and JSON) | `export.json` |
+| Output | `export.geojson` (with a dataset manifest), `export.csv`, `export.geopackage`, `export.geoparquet`, `export.map_preview`, `report.quality`, `report.diff` (Markdown and JSON) | `export.json` |
 
 Source evaluation needs no stage: the agent's ratings travel on each `Source`, and the score is derived from them (decision 15). The `register_source` tool records them.
 
@@ -678,3 +678,27 @@ Native writers use private scratch space. GeoParquet inserts batches of
 1,024 rows with one DuckDB thread and a 512 MB buffer setting. Neither
 bounds process memory. The input and finished file still fit in memory.
 Cancellation is cooperative between records and before publication.
+
+## Record snapshot comparison
+
+`report.diff` takes the new records as input and a typed baseline stage
+reference. Both dependencies participate in checkpoint reuse. The existing
+output publisher delivers Markdown and JSON together. The read-only CLI
+uses the same comparison over saved successful runs. It checks run and stage
+identity, checkpoint fingerprint, output filenames, hashes and record count.
+Use a trusted, quiescent workspace. Checksums do not authenticate a replaced
+manifest or freeze concurrent filesystem edits.
+
+The version 1 report indexes exact, unique record IDs in memory. Added and
+removed lists are sorted. Changed records count once overall and once per
+applicable category. Compare nested attributes including evidence IDs and
+basis, and other record fields including the full building match. Missing
+matches differ from explicit no-match decisions. Source credits travel with
+the report. Changes to source or evidence tables alone are outside the
+record comparison. Retain both originals for verification.
+
+Movement is horizontal point-to-point haversine distance in metres with
+longitude wrapping. Missing geometry, altitude-only differences and non-point
+edits are geometry changes without invented displacement. No matching by
+proximity, coordinate tolerance, relocation inference or closure inference.
+Reports may contain sensitive old values. Apply both datasets' restrictions.

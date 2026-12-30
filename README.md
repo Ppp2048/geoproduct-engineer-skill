@@ -9,7 +9,7 @@
 <br>
 ![MCP server: 29 tools](https://img.shields.io/badge/MCP%20server-29%20tools-58a6ff)
 ![Agent Skill: 11 workflows](https://img.shields.io/badge/Agent%20Skill-11%20workflows-a371f7)
-![Pipeline engine: 30 stages](https://img.shields.io/badge/pipeline%20engine-30%20stages-3fb950)
+![Pipeline engine: 31 stages](https://img.shields.io/badge/pipeline%20engine-31%20stages-3fb950)
 [![M8ven Score](https://m8ven.ai/badge/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?v=80fe2b1aa4bf876cf47e198d0dab6bc8)](https://m8ven.ai/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?s=readme)
 
 **[Quick start](#quick-start)** · **[Install](#installation)** · **[Examples](#example-workflows)** · **[Pipelines](#how-the-pipeline-engine-works)** · **[Data licences](#providers-and-data-licences)** · **[Limitations](#limitations)** · **[Docs](#documentation)**
@@ -426,7 +426,7 @@ flowchart LR
 - **Provenance.** A run records the spec, library versions, provider endpoints and data timestamps, and each stage's request count and cache hits. With the same provider data, a run gives the same output.
 
 <details>
-<summary><b>The 30 stages a pipeline can use</b></summary>
+<summary><b>The 31 stages a pipeline can use</b></summary>
 <br>
 
 | Step | Stages |
@@ -437,7 +437,7 @@ flowchart LR
 | Raster enrichment | `enrich.raster_sample`, `enrich.zonal_stats` |
 | Travel estimates | `enrich.route`, `spatial.isochrone` |
 | Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` |
-| Check | `quality.confidence`, `validate.dataset`, `quality.gate`, `report.quality` |
+| Check | `quality.confidence`, `validate.dataset`, `quality.gate`, `report.quality`, `report.diff` |
 | Export | `export.geojson`, `export.csv`, `export.geopackage`, `export.geoparquet`, `export.map_preview` |
 
 `uv run geoproduct stages` lists them, and `uv run geoproduct stage <name>` describes one with its options.
@@ -483,6 +483,7 @@ require Valhalla. No public endpoint, live traffic guarantee or routing graph sh
 - **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Live S3 performance and release-specific rights remain unverified.
 - **Raster.** One pinned COG band per stage. Synthetic offline tests only. No mosaics, signed URLs or automatic scale conversion.
 - **Providers.** Commercial providers and third-party provider plug-in loading remain open.
+- **[Compare runs](docs/onboarding.md#compare-dataset-runs).** Track stable IDs, point displacement, field edits and building matches. Missing records may reflect coverage changes.
 - **Exports.** GeoJSON and CSV, plus pipeline GeoPackage and GeoParquet (optional `uv sync --locked --all-packages --extra parquet`). Deliver the latter two with their accompanying provenance and manifest files. See [vector export](docs/architecture.md#vector-export). The standalone HTML review map needs JavaScript and WebGL for full interaction.
 - **Research.** [Optional PDF extraction](docs/onboarding.md#pdf-evidence) checks quotes on individual pages and flags simple table candidates. No OCR. Scans without text stay `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
 - **Single user.** The HTTP transport has no authentication, so it serves only loopback addresses. One workspace belongs to one user. The guard against running a run twice works within one process only.

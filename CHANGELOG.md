@@ -4,6 +4,8 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Added `report.diff` and `geoproduct diff` for stable-ID dataset comparisons.
+
 - Added pipeline GeoPackage and optional GeoParquet exports with hashed provenance.
 
 - Added the optional raster extra, STAC search, bounded GeoTIFF range reads,

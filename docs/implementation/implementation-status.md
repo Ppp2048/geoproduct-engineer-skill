@@ -435,3 +435,13 @@ Python Counter versus single-thread DuckDB 2.0.0 took 0.0286 vs 0.2065 s
 at 100k and 0.5182 vs 1.6819 s at 1M. Counts matched. This measures
 duplicate ID grouping only. Full record throughput, spatial deduplication
 and out-of-core execution remain unverified.
+
+## Task 8 - Dataset change tracking (Phase 5)
+
+`report.diff` compares two records stages and publishes Markdown and JSON.
+`geoproduct diff` reads records from two successful runs and prints either
+format. See [comparison semantics](../architecture.md#record-snapshot-comparison)
+and `test_changes.py` for saved runs, checkpoint corruption, stable IDs,
+building decisions, typed attributes, invalid coordinates and seam cases.
+Requires comparable ID namespaces and coverage. No fuzzy resolution,
+source-table diff, trend scheduling or independent raw artifact reader.

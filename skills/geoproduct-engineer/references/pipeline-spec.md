@@ -72,6 +72,7 @@ Kinds: `records`, `buildings`, `report`, `files`. A parameter in **bold** is req
 | `quality.confidence` | records → records | `high` [0.75], `medium` [0.5], `low` [0.25] |
 | `validate.dataset` | records → report | `name`, `checks` [all], `area`, `rules`, `outlier_distance_m` [5000], `duplicate_distance_m` [25], `max_findings` [1000] |
 | `quality.gate` | report → report | `min_score`, `max_error_share`, `max_unresolved_share`, `max_conflicting_share`, `min_evidence_coverage`, `fail_on_checks` |
+| `report.diff` | records to files | `baseline: {stage: previous}` (records), `name`, `copy_to`, `overwrite` [false]. Input is the newer snapshot. |
 | `report.quality` | report → files | `name`, `copy_to`, `overwrite` [false], `max_findings` [50] |
 | `export.geojson` | records → files | `name`, `copy_to`, `overwrite` [false], `include_provenance` [true], `description` |
 | `export.map_preview` | records to files | `name`, `title`, `color_by` (confidence or match), `basemap` [false], `copy_to`, `overwrite` [false] |

@@ -118,6 +118,20 @@ def _check_metadata(raw: bytes) -> None:
         raise ValueError("expected planar CRS84 WKB")
 
 
+def _remote_files(db: Any, pattern: str) -> list[str]:
+    # Never pass a second glob (including one embedded in a listed key) to the reader.
+    prefix = pattern.removesuffix("*.parquet")
+    files = [row[0] for row in db.execute("SELECT * FROM glob(?)", [pattern]).fetchall()]
+    if not files or len(set(files)) != len(files):
+        raise ValueError("missing or duplicate Overture partitions")
+    for path in files:
+        if not path.startswith(prefix) or not re.fullmatch(
+            r"[a-zA-Z0-9_-][a-zA-Z0-9._-]*\.parquet", path[len(prefix) :]
+        ):
+            raise ValueError("unexpected Overture partition")
+    return files
+
+
 def _scan(
     paths: list[str], bbox: tuple[float, float, float, float], agent: str | None
 ) -> Iterator[Row]:
@@ -126,27 +140,33 @@ def _scan(
     west, south, east, north = bbox
     intervals = [(west, east)] if west < east else [(west, 180.0), (-180.0, east)]
     windows = []
-    args: list[Any] = [paths]
+    args: list[Any] = []
     for lo, hi in intervals:
         windows.append("""(bbox.xmin <= ? AND bbox.xmax >= ? AND bbox.ymin <= ?
             AND bbox.ymax >= ? AND ST_Intersects(ST_GeomFromWKB(geometry),
                 ST_MakeEnvelope(?,?,?,?)))""")
         args.extend([hi, lo, north, south, lo, south, hi, north])
     with _connection(agent) as db:
+        if agent:
+            (pattern,) = paths
+            paths = _remote_files(db, pattern)
         meta = db.execute(
             """
-            SELECT file_name, first(value) FILTER (WHERE key='geo'::BLOB)
+            SELECT file_name, list(value) FILTER (WHERE key='geo'::BLOB)
             FROM parquet_kv_metadata(?) GROUP BY file_name
         """,
             [paths],
         ).fetchall()
-        if not meta or len(meta) != len(db.execute("SELECT * FROM glob(?)", [paths]).fetchall()):
+        if not meta or {name for name, _ in meta} != set(paths):
             raise ValueError("missing GeoParquet metadata")
-        for _, raw in meta:
+        for _, entries in meta:
+            if not entries or len(entries) != 1:
+                raise ValueError("expected one GeoParquet metadata entry per partition")
+            (raw,) = entries
             _check_metadata(raw)
         sql = """SELECT geometry, to_json(t) FROM
             read_parquet(?,hive_partitioning=false) t WHERE """ + " OR ".join(windows)
-        cursor = db.execute(sql, args)
+        cursor = db.execute(sql, [paths, *args])
         while batch := cursor.fetchmany(128):
             for wkb, metadata in batch:
                 row = json.loads(metadata)
@@ -316,7 +336,7 @@ class OvertureProvider(Provider):
         )
         paths, terms, remote = self._source(query.release, theme)
         agent = self.settings.header() if remote else None
-        key = sha256_json(["overture-v1", paths, query.model_dump(mode="json"), terms.model_dump()])
+        key = sha256_json(["overture-v2", paths, query.model_dump(mode="json"), terms.model_dump()])
         timestamp: datetime | None
         with _THROTTLE.slot() if remote else nullcontext():
             if remote and self.cache and (hit := self.cache.get(key)):

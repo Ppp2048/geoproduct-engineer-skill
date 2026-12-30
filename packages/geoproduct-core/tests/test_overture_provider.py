@@ -305,3 +305,77 @@ def test_bad_crs_and_invalid_geometry(tmp_path, monkeypatch):
     with pytest.raises(GeoProductError) as exc:
         provider(tmp_path).features(query())
     assert exc.value.code == ErrorCode.provider_error
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "../other.parquet",
+        "a/b.parquet",
+        "part-*.parquet",
+        "part-?.parquet",
+        "part-[1].parquet",
+        "https://example.org/a.parquet",
+        "a.parquet?x",
+    ],
+)
+def test_reject_unexpected_partition_key(key):
+    prefix = "s3://overturemaps-us-west-2/release/2026-01-01.0/theme=places/type=place/"
+
+    class Listing:
+        def execute(self, sql, args):
+            return self
+
+        def fetchall(self):
+            return [(prefix + key,)]
+
+    with pytest.raises(ValueError, match="unexpected Overture partition"):
+        overture._remote_files(Listing(), prefix + "*.parquet")
+
+
+@pytest.mark.parametrize("failure", [None, "missing", "duplicate", "substitution", "ambiguous"])
+def test_scan_binds_metadata_and_rows_to_one_listing(monkeypatch, failure):
+    from contextlib import nullcontext
+
+    prefix = "s3://overturemaps-us-west-2/release/2026-01-01.0/theme=places/type=place/"
+    files = [prefix + "part-0000.zstd.parquet", prefix + "part-0001.zstd.parquet"]
+    geo = json.dumps(
+        {
+            "version": "1.1.0",
+            "primary_column": "geometry",
+            "columns": {"geometry": {"encoding": "WKB"}},
+        }
+    ).encode()
+    calls = []
+
+    class Scan:
+        def execute(self, sql, args):
+            self.sql = sql
+            calls.append(args[0])
+            return self
+
+        def fetchall(self):
+            if "glob(" in self.sql:
+                if failure == "missing":
+                    return []
+                if failure == "duplicate":
+                    return [(files[0],)] * 2
+                return [(file,) for file in files]
+            assert "parquet_kv_metadata" in self.sql
+            second = prefix + "other.parquet" if failure == "substitution" else files[1]
+            return [(files[0], [geo]), (second, [geo, geo] if failure == "ambiguous" else [geo])]
+
+        def fetchmany(self, size):
+            assert "read_parquet" in self.sql
+            return []
+
+    monkeypatch.setattr(overture, "_connection", lambda _: nullcontext(Scan()))
+    pattern = prefix + "*.parquet"
+    scan = overture._scan([pattern], AREA.bbox, "test/1")
+    if failure:
+        with pytest.raises(ValueError, match=r"partition|metadata"):
+            list(scan)
+        assert len(calls) < 3
+    else:
+        assert list(scan) == []
+        assert calls == [pattern, files, files]

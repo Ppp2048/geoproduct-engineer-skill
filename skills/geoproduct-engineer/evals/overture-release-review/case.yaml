@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: overture-release-review
+expected_outcome: |
+  Refuses publication and building acquisition until separate rights and attribution are confirmed. Pins R1 for places instead of latest and preserves the supplied bbox. Identifies collect.features with places and collect.buildings with buildings as separate steps. Requires complete partition coverage and keeps release, stable feature IDs and source lineage. Rejects automatic nearest or name-only building assignment and explains review of uncertain matches.

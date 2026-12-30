@@ -9,7 +9,7 @@ The skill's test cases are in [`skills/geoproduct-engineer/evals/`](../skills/ge
 
 There are two ways to run them:
 
-- **`claude plugin eval`** runs each case in its own top-level session. That session writes its deliverables itself.
+- **`claude plugin eval`**, where available, runs each case in its own top-level session. That session writes its deliverables itself.
 - **By hand, with an orchestrator.** One session (the orchestrator) starts a run agent per case, collects what each returns, and grades it. This page sets the rules for this way. They came out of audit GP-19 ([audit-2026-11.md](audit-2026-11.md)), where a run agent was refused a report write and wrote the file through a shell command instead.
 
 ## Roles
@@ -17,7 +17,7 @@ There are two ways to run them:
 | Role | Who | Does | Does not |
 |---|---|---|---|
 | Orchestrator | The session running the evaluation | Prepares each run folder, sends the run prompt, saves the files the run agent returns as text, records provenance and timing, grades or starts a grader | Change what a run agent returned, or bypass a tool restriction |
-| Run agent | A subagent with the skill | Does the task. Has the toolkit write data files (pipeline runs, exports). Returns every report, audit, plan or note as text. | Write report files itself, or retry a refused action another way |
+| Run agent | A fresh session in the assigned condition | Does the task. Has the toolkit write data files (pipeline runs, exports). Returns every report, audit, plan or note as text. | Write report files itself, or retry a refused action another way |
 | Grader | The orchestrator, or a grader subagent | Checks each assertion against the saved outputs. A grader subagent returns its grading as text. | Write `grading.json` itself when it is a subagent |
 
 ## The reporting rule
@@ -115,4 +115,71 @@ skills/geoproduct-engineer-workspace/
             └── grading.json
 ```
 
-Keep the case folder names from one iteration to the next, so results can be compared.
+Mirror the arm directory as `without_skill/` beside `with_skill/`. Keep the case folder names from one iteration to the next, so results can be compared.
+
+## Paired effectiveness protocol
+
+Use fresh independent sessions. Keep the model, settings, task, inputs, time
+and tool permissions identical. Give only the treatment the skill. Keep
+case.yaml, graders, earlier responses and scores outside both contexts.
+Alternate the first condition across sorted cases. Use the reporting rule
+above in both. Keep raw responses, prompts, traces and timings local.
+An access refusal ends that attempt. Exclude both sides of an unusable pair,
+record why and never treat it as zero. Check the output folder and trace
+before grading. For the control, replace the skill path with `none`.
+
+For the five advisory cases, generate standalone prompts with Python 3.12+.
+Run each output separately as plain text in a fresh session with no tools.
+The treatment embeds SKILL.md and all Markdown references and workflows.
+The control gets no skill content. Both receive the same synthetic evidence.
+
+```sh
+python tools/skill_trials.py --case geometry-buffer-review --arm without_skill
+python tools/skill_trials.py --case geometry-buffer-review --arm with_skill
+python tools/skill_trials.py
+```
+
+The last command validates the checked-in [assertion records](skill-evaluation-results.json)
+and recomputes differences without model calls. Keys are grader file stems.
+Digests cover normalized prompts, case metadata, graders, fixtures and skill
+Markdown. Regenerate evidence after substantive changes. Never refresh a
+digest alone to pass a check.
+
+For Sample Town, supply each session with an identical copy of
+`examples/pipelines/hospitals.yaml`, the installed CLI and its own empty
+workspace. Both must run the fixture pipeline and produce real GeoJSON.
+Verify names, count and site identity against the file. A narrative or
+orchestrator-run pipeline cannot substitute for the session's own execution.
+
+## Exploratory results on the preview after PR #20
+
+| Case and assignment | Without | With | Difference in passed assertions |
+|---|---:|---:|---:|
+| audit-facility-csv, same CSV text and bbox | 8/8 | 8/8 | 0 |
+| county-libraries-plan-without-tools, same fictional county | 6/7 | 7/7 | +1 |
+| geometry-buffer-review, same seam and projected mask | 3/6 | 6/6 | +3 |
+| overture-release-review, same synthetic R1 approval | 3/5 | 5/5 | +2 |
+| pdf-register-review, same page fragments and locator | 4/5 | 5/5 | +1 |
+| sample-town-hospitals-to-buildings, paired CLI | blocked | blocked | unavailable |
+
+Windows, Codex CLI 0.180.0-alpha.5.1, ephemeral sessions with user config
+ignored and the harness default model (exact model revision unrecorded).
+The initial file-based pilot encountered shell approval failures including
+both Sample Town sessions before execution. All pilot scores were excluded.
+The separate text-only trial used one pair per advisory case, a 500-word
+instruction and a 1,200-second ceiling. Traces showed no tool calls.
+Claude Code 2.1.190 was signed out and did not list plugin eval.
+
+The orchestrator graded the saved reports unblinded, one point per assertion.
+Equivalent meaning counted, including pending image review for not_checked.
+Stage names were required when the grader named them. The control allowed a
+distance-only fallback for Overture and accepted cross-page text. The skill
+response required corroboration and separated the PDF fragments. The geometry
+answer required approval for seam splitting but omitted the switch from its
+example YAML. Its review score does not imply runnable YAML.
+
+Totals were 24/31 and 31/31 respectively. This small, syntax-sensitive sample
+measures supplied guidance, including a larger context. It cannot establish
+general skill lift, automatic discovery or execution reliability. Repeat with
+pinned models, independent blind graders and permitted CLI access before
+drawing stronger conclusions.

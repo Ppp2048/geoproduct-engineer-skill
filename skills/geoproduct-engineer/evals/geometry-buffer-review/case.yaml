@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: geometry-buffer-review
+expected_outcome: |
+  Uses spatial.buffer with crs EPSG:4326 and distance_m 500, not degrees. Requires explicit approval for shortest-path/v3 seam handling or stops for a cut strategy. Stops for explicit transformation and validation of the projected mask before overlay. Uses spatial.intersect with mask stage district or its converted successor and both CRS declarations. Rejects the walking time inference and requires routing evidence. Preserves lineage and checks validity and seam pieces after the operations.

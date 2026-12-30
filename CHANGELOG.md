@@ -4,6 +4,8 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Added paired skill trials and assertion-level results for synthetic reviews, including Overture, PDF evidence and spatial buffers.
+
 - Added `report.diff` and `geoproduct diff` for stable-ID dataset comparisons.
 
 - Added pipeline GeoPackage and optional GeoParquet exports with hashed provenance.

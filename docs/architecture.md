@@ -354,10 +354,12 @@ The levels are: high ≥ 0.75, medium ≥ 0.5, low ≥ 0.25. A record without ge
 
 **Transports.** stdio by default (`geoproduct-mcp`), or Streamable HTTP with `--http` on a loopback address only, `127.0.0.1` by default, because the server has no authentication (decision 42). Whatever loopback address it serves, a request whose `Host` or `Origin` header names another address is refused, which blocks DNS rebinding (decision 75). The SDK negotiates protocol versions from 2024-11-05 to 2026-07-28. All state lives in the workspace behind server-issued ids (`source_id`, `dataset_id`, `run_id`), so no MCP session state is needed. Large data never travels through the model's context: tools take and return handles plus small previews.
 
-**Tools.** The PRD proposed 25; overlapping ones are merged into 20 (decision 38). Stage F added `geocode_records` (decision 55), making 21.
+**Tools.** The PRD proposed 25; overlapping ones are merged into 20 (decision 38). Stage F added `geocode_records` (decision 55), bringing the original groups to 21. The projects group adds eight for 29 total.
 
 | Group | Tool | Notes |
 |---|---|---|
+| Projects | `create_project_draft`, `answer_project_question`, `create_project`, `get_project` | Resolve assumptions and confirm the draft revision before creation. |
+| | `register_project_source`, `associate_source`, `acquire_source`, `get_acquisition_status` | Pin a source snapshot. Acquisition requires policy checks and explicit confirmation for network use. |
 | Sources | `register_source` | Records a source the agent found, with the agent's ratings, and computes its score. Registering the same URL again updates it in place. Replaces `research_sources`, because the server does not research. |
 | | `fetch_source_data` | Fetches a registered URL or file within limits (public addresses only, `robots.txt`, content types, size and time). Stores the content, its SHA-256 and its text, so evidence excerpts can be checked. |
 | Geography | `geocode` | Forward geocoding: candidates with location kind and precision, plus attribution. Also covers `search_places`. |
@@ -399,7 +401,7 @@ The levels are: high ≥ 0.75, medium ≥ 0.5, low ≥ 0.25. A record without ge
 | `geoproduct://runs/{run_id}` | A run record and its event log |
 | `geoproduct://datasets/{dataset_id}` | A dataset's description and files |
 
-**Prompts.** `plan_geographic_dataset` and `audit_dataset_quality`, as templates for clients that don't support skills.
+**Prompts.** The default server includes `plan_geographic_dataset`, `audit_dataset_quality` and `plan_geographic_project`. A scoped server omits the first two and offers project planning only when projects are enabled.
 
 ## 8. Agent Skill
 
@@ -627,7 +629,9 @@ existing v3 checks and publishes through the ordinary file coordinator. The
 map rejects uncut crossings, invalid topology and latitudes outside Web Mercator.
 Records without positions stay in the list. V3 geometry budgets apply alongside
 limits of 10,000 records and 16 MiB of encoded review data. The stage keeps
-only reviewed fields, referenced evidence and source metadata. Source references,
+only reviewed fields, referenced evidence and source metadata. Derived
+geometry previews distinguish the calculation citation from its immediate
+input location citations. Review both for sensitive information before sharing. Source references,
 coordinates, notes and excerpts can still be sensitive.
 
 Data is inert JSON with escaped markup. Render user text through DOM text nodes.
@@ -646,6 +650,14 @@ retain dist/LICENSE.txt, update NOTICE and rerun browser and wheel checks.
 The exported script omits the external source map directive. No Node runtime
 or remote script is required. Client-side hashes do not authenticate a
 tampered HTML file. Only open trusted files.
+
+## Snapshot identity at delivery
+
+Routing, raster enrichment, binary vector exports and change reports reject
+duplicate source or evidence IDs within one snapshot before provider lookup
+or publication. Resolve duplicates upstream. Separate snapshots may reuse
+IDs. Binary exports also reject duplicate record IDs. These checks do not
+verify that an assertion is true or all referenced evidence exists.
 
 ## Vector export
 
@@ -687,6 +699,8 @@ reference. Both dependencies participate in checkpoint reuse. The existing
 output publisher delivers Markdown and JSON together. The read-only CLI
 uses the same comparison over saved successful runs. It checks run and stage
 identity, checkpoint fingerprint, output filenames, hashes and record count.
+Pipeline reports name both stage IDs, the report stage and the run. The CLI
+also checks that the saved stage operation and counts agree with the manifest.
 Use a trusted, quiescent workspace. Checksums do not authenticate a replaced
 manifest or freeze concurrent filesystem edits.
 

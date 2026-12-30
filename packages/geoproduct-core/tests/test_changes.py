@@ -117,6 +117,10 @@ stages:
     report = json.loads((folder / "changes/changes.json").read_bytes())
     assert report["added"] == ["y"]
     assert report["run_id"] == first
+    assert report["current"] == "latest"
+    text = (folder / "changes/changes.md").read_text()
+    assert first in text
+    assert "Current: latest" in text
     assert "Former" in (folder / "changes/changes.md").read_text()
     cmd = ["diff", first, second, "--stage", "previous", "--after-stage", "latest"]
     saved = cli(*cmd)
@@ -128,6 +132,13 @@ stages:
     assert main([*args, "diff", first, second, "--stage", "../previous"]) != 0
     assert main([*args, "diff", first, second, "--stage", "changes"]) != 0
     capsys.readouterr()
+    path = folder / "previous/manifest.json"
+    original = path.read_bytes()
+    for key, value in (("uses", "collect.file"), ("counts", {"input": 7, "output": 1})):
+        path.write_text(json.dumps({**json.loads(original), key: value}), encoding="utf8")
+        assert main([*args, *cmd]) != 0
+        assert "intact" in capsys.readouterr().err
+    path.write_bytes(original)
     (folder / "previous/records.geojson").write_bytes(b"{}")
     assert main([*args, *cmd]) != 0
     assert "intact" in capsys.readouterr().err

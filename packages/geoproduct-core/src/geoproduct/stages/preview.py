@@ -51,12 +51,30 @@ def _tiles(enabled: bool) -> tuple[dict[str, str] | None, str]:
 
 def _entry(record: Record) -> dict[str, Any]:
     refs = set(record.evidence_ids + record.location.evidence_ids)
-    for attr in record.attributes.values():
-        refs.update(attr.evidence_ids)
+    for field in record.attributes.values():
+        refs.update(field.evidence_ids)
     for conflict in record.conflicts:
         for value in conflict.values:
             refs.update(value.evidence_ids)
+    # Generated geometry has its own citation. Keep input observations separate
+    # so they are never presented as direct support for the derived boundary.
+    inputs: set[str] = set()
+    attr = record.attributes.get("geometry_derivation")
+    if (
+        attr
+        and attr.basis == "estimate"
+        and record.location.basis == "estimate"
+        and attr.evidence_ids
+        and attr.evidence_ids == record.location.evidence_ids
+        and isinstance(attr.value, dict)
+        and record.location.method
+        and attr.value.get("method") == record.location.method
+    ):
+        ids = attr.value.get("input_evidence_ids")
+        if isinstance(ids, list):
+            inputs.update(item for item in ids if isinstance(item, str) and item not in refs)
     return {
+        "inputRefs": sorted(inputs),
         "id": record.id,
         "name": record.name or record.id,
         "status": record.status,
@@ -97,7 +115,7 @@ def _payload(
         for shape in _normalize(ctx, geometries, Spatial(crs="EPSG:4326")):
             if max(abs(shape.bounds[1]), abs(shape.bounds[3])) > 85.0511287798066:
                 raise ValueError("Latitude outside Web Mercator. No clipping applied.")
-    referenced = {ref for row in rows for ref in row["refs"]}
+    referenced = {ref for row in rows for ref in row["refs"] + row["inputRefs"]}
     evidence = [
         e.model_dump(mode="json", exclude_none=True) for e in data.evidence if e.id in referenced
     ]
@@ -160,6 +178,7 @@ def _page(payload: str, origin: str) -> bytes:
 
 @stage(
     name="export.map_preview",
+    version="2",
     params=Preview,
     input=DataKind.records,
     output=DataKind.files,

@@ -30,6 +30,17 @@ FileName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]
 SHARE_ALIKE = frozenset({"ODbL-1.0", "CC-BY-SA-2.0", "CC-BY-SA-3.0", "CC-BY-SA-4.0"})
 
 
+def provenance_index(data: RecordSet) -> tuple[dict[str, Source], dict[str, Evidence]]:
+    """Keep each identity unambiguous before lookup, provider use or export."""
+    sources = {s.id: s for s in data.sources}
+    evidence = {e.id: e for e in data.evidence}
+    if len(sources) != len(data.sources):
+        raise GeoProductError(ErrorCode.invalid_input, "Duplicate source id in input snapshot.")
+    if len(evidence) != len(data.evidence):
+        raise GeoProductError(ErrorCode.invalid_input, "Duplicate evidence id in input snapshot.")
+    return sources, evidence
+
+
 def provider_source(
     info: ProviderInfo, capability: str, query: Any, result: ProviderResult[Any]
 ) -> Source:

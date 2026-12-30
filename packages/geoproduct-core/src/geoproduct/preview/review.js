@@ -69,7 +69,15 @@
     for (const line of [...r.reasons,...r.matchReasons,...r.limits]) el.append(node("p",line));
     el.append(node("h3","Evidence · "+r.refs.length));
     if (!r.refs.length) el.append(node("p","No linked evidence"));
-    for (const ref of r.refs) {
+    appendEvidence(el,r.refs);
+    if (r.inputRefs.length) {
+      el.append(node("h3","Input location evidence"));
+      appendEvidence(el,r.inputRefs);
+    }
+    return el;
+  }
+  function appendEvidence(el,refs) {
+    for (const ref of refs) {
       const ev = byId.get(ref);
       if (!ev) { el.append(node("p","Missing evidence: "+ref)); continue; }
       const source = credits.get(ev.source_id);
@@ -79,7 +87,6 @@
       if (ev.excerpt) el.append(node("p",label(ev.excerpt_check)+": "+ev.excerpt));
       if (ev.note) el.append(node("p",ev.note));
     }
-    return el;
   }
   function inspect(i,position) {
     active = i;

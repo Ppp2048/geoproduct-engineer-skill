@@ -11,6 +11,7 @@ from geoproduct.errors import GeoProductError
 from geoproduct.geo.metric import haversine_m
 from geoproduct.schemas import ErrorCode, Record
 from geoproduct.schemas.runs import RunStatus, StageStatus
+from geoproduct.stages._common import provenance_index
 from geoproduct.stages.output import (
     OutputParams,
     _json_bytes,
@@ -29,6 +30,7 @@ class DiffParams(OutputParams):
 
 
 def _index(data: RecordSet, check: Callable[[], None]) -> dict[str, Record]:
+    provenance_index(data)
     _validate_export_geometries(data)
     records = {}
     for record in data.records:
@@ -138,6 +140,9 @@ def compare(
 
 def markdown(report: dict[str, Any]) -> str:
     lines = ["# Dataset changes", "", report["limitations"], ""]
+    if report.get("run_id"):
+        lines.append(f"- Run: {report['run_id']}")
+        lines.append(f"- Report stage: {report['report_stage']}")
     for label in ("baseline", "current"):
         lines.append(f"- {label.title()}: {report[label]}")
     lines += ["", "## Counts", ""]
@@ -192,6 +197,8 @@ def saved_snapshot(runner: "Runner", run_id: str, stage_id: str) -> RecordSet:
         not manifest
         or (manifest.run_id, manifest.stage_id, manifest.fingerprint)
         != (run_id, stage_id, state.fingerprint)
+        or manifest.uses != state.uses
+        or manifest.counts != state.counts
         or len(manifest.outputs) != 2
         or {ref.path for ref in manifest.outputs} != {"records.geojson", "provenance.json"}
         or not runner.store.outputs_intact(manifest)
@@ -204,6 +211,7 @@ def saved_snapshot(runner: "Runner", run_id: str, stage_id: str) -> RecordSet:
 
 
 @stage(
+    version="2",
     name="report.diff",
     params=DiffParams,
     input=DataKind.records,
@@ -218,7 +226,11 @@ def report_diff(ctx: StageContext, data: RecordSet, params: DiffParams) -> Stage
     if not isinstance(previous, RecordSet):
         raise GeoProductError(ErrorCode.invalid_input, "Baseline must produce records.")
     report = compare(
-        previous, data, baseline=params.baseline.stage, current="stage input", check=ctx.check
+        previous,
+        data,
+        baseline=params.baseline.stage,
+        current=getattr(ctx, "input_stage_id", None) or "stage input",
+        check=ctx.check,
     )
     report["run_id"] = ctx.run_id
     report["report_stage"] = ctx.stage_id

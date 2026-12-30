@@ -1,6 +1,7 @@
 """Opt-in public project acquisition. Review the operator catalogue before running."""
 
 import os
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -24,6 +25,26 @@ from geoproduct.source_snapshots import snapshot_source
     [("places", "place"), ("buildings", "building"), ("transportation", "segment")],
 )
 def test_project_capture(tmp_path: Path, theme: Theme, kind: str) -> None:
+    _capture(tmp_path, theme, kind)
+
+
+@pytest.mark.live
+@pytest.mark.skipif(
+    os.getenv("GEOPRODUCT_LIVE_DIVISIONS_PROJECT") != "1", reason="requires divisions approval"
+)
+def test_live_division_project(tmp_path: Path) -> None:
+    _capture(tmp_path, "divisions", "division_area")
+
+
+@pytest.mark.live
+@pytest.mark.skipif(
+    os.getenv("GEOPRODUCT_LIVE_TIME_PROJECT") != "1", reason="requires dated places approval"
+)
+def test_live_source_window(tmp_path: Path) -> None:
+    _capture(tmp_path, "places", "place", dated=True)
+
+
+def _capture(tmp_path: Path, theme: Theme, kind: str, *, dated: bool = False) -> None:
     catalog = from_env(os.environ)
     assert catalog
     terms = catalog.themes[theme]
@@ -32,7 +53,11 @@ def test_project_capture(tmp_path: Path, theme: Theme, kind: str) -> None:
         description="Verify Overture capture",
         purpose="QA",
         audience="Developers",
-        area=AreaOfInterest(bbox=(7.421, 43.731, 7.422, 43.732)),
+        area=AreaOfInterest(
+            bbox=(7.4174, 43.7292, 7.4285, 43.7331)
+            if theme == "divisions"
+            else (7.421, 43.731, 7.422, 43.732)
+        ),
         crs="EPSG:4326",
         layers=[theme],
         map_category="thematic",
@@ -61,6 +86,7 @@ def test_project_capture(tmp_path: Path, theme: Theme, kind: str) -> None:
             formats=["geojson"],
             crs="EPSG:4326",
             metadata={
+                **({"temporal_basis": "any_source_update_utc"} if dated else {}),
                 "release": catalog.release,
                 "aoi_selection": "within",
                 "spatial_index": "true",
@@ -83,6 +109,8 @@ def test_project_capture(tmp_path: Path, theme: Theme, kind: str) -> None:
         connector_id="overture",
         deadline_seconds=60,
         max_bytes=1_000_000,
+        temporal_start=date(2026, 12, 7) if dated else None,
+        temporal_end=date(2026, 12, 7) if dated else None,
     )
     artifact = acquire_source(
         project, request, UsageRequest(derivatives=True, attribution_provided=True)
@@ -93,6 +121,10 @@ def test_project_capture(tmp_path: Path, theme: Theme, kind: str) -> None:
     assert result.qa_evidence
     assert result.qa_evidence.passed
     assert result.qa.feature_count > 0
+    if dated:
+        assert (
+            int(result.provenance_evidence.processing_parameters["retrieval"]["excluded_time"]) > 0
+        )
     print(
         theme,
         result.qa.feature_count,

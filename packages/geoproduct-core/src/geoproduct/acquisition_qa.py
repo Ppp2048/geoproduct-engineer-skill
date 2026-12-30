@@ -1,6 +1,6 @@
 """Reproducible per-check QA evidence for the offline acquisition boundary."""
 
-from datetime import datetime
+from datetime import date, datetime
 from typing import Any, Literal
 
 from pydantic import Field, model_validator
@@ -59,6 +59,7 @@ def assess(
     *,
     temporal_supported: bool,
     source_consistent: bool,
+    update_window: tuple[date, date] | None = None,
 ) -> DetailedQA:
     """Assess the checks we can establish; this does not establish semantic truth."""
     checks: list[QACheck] = []
@@ -200,12 +201,22 @@ def assess(
         measured=list(coverage.bbox),
         expected=list(area.bbox),
     )
+    if update_window:
+        from geoproduct.overture_acquisition import matches
+
+        temporal_supported = temporal_supported and all(
+            matches(f["properties"].get("overture_sources"), update_window) for f in items
+        )
     add(
         "temporal.constraints",
         "semantic",
         temporal_supported,
-        "No unsupported temporal conditions were requested or declared",
-        expected="no temporal conditions",
+        "Each selected feature has a source updated in the inclusive UTC window"
+        if update_window
+        else "No unsupported temporal conditions were requested or declared",
+        expected=[day.isoformat() for day in update_window]
+        if update_window
+        else "no temporal conditions",
     )
     add(
         "source.provenance",

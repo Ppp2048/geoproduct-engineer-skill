@@ -300,7 +300,7 @@ def _collect[T: (Record, BuildingFootprint)](scan: Scan, model: type[T]) -> list
             if row["id"] in seen or not isinstance(item, model):
                 raise ValueError("duplicate ID or unexpected row")
             seen.add(row["id"])
-            if scan.agent:
+            if scan.agent or scan.mirror_project:
                 result_bytes += len(item.model_dump_json().encode()) + 1
                 if result_bytes > scan.max_result_bytes:
                     raise GeoProductError(

@@ -131,7 +131,11 @@ class Provenance(Contract):
     licence: dict[str, Any]
     policy: dict[str, Any]
     connector: Literal[
-        "offline-fixture/1", "local-geojson/1", "usgs-earthquake-feed/1", "overture/1"
+        "offline-fixture/1",
+        "local-geojson/1",
+        "usgs-earthquake-feed/1",
+        "overture/1",
+        "overture-mirror/1",
     ] = "offline-fixture/1"
     checksum: str
     acquired_at: str
@@ -179,7 +183,7 @@ class Artifact(Contract):
     source_id: str
     snapshot_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
     connector_id: Literal[
-        "offline-fixture", "local-geojson", "usgs-earthquake-feed", "overture"
+        "offline-fixture", "local-geojson", "usgs-earthquake-feed", "overture", "overture-mirror"
     ] = "offline-fixture"
     connector_version: Literal["1"] = "1"
     acquired_at: str
@@ -259,6 +263,7 @@ def available_connectors() -> list[ConnectorInfo]:
         LocalGeoJSONConnector().info,
         USGSEarthquakeConnector().info,
         overture_acquisition.OvertureConnector().info,
+        overture_acquisition.OvertureConnector(mirror=True).info,
     ]
 
 
@@ -401,6 +406,10 @@ def acquire_source(
     operator_env: Mapping[str, str] | None = None,
 ) -> Artifact:
     """Acquire a registered source; network connectors require this explicit API."""
+    # A caller may reuse a request object for another date window. Its next
+    # edit must not change an existing operation or its returned evidence.
+    request = request.model_copy(deep=True)
+    usage = usage.model_copy(deep=True)
     spec = open_project(project)
     if not re.fullmatch(r"request_[0-9a-f]{32}", request.request_id):
         raise AcquisitionError("invalid_request", "invalid acquisition request identifier")
@@ -523,8 +532,10 @@ def _acquire_offline_impl(
             raise AcquisitionError(
                 "derivatives_required", "antimeridian normalization requires derivatives use"
             )
-    elif request.connector_id == "overture":
-        connector = overture_acquisition.OvertureConnector()
+    elif request.connector_id in overture_acquisition.CONNECTORS:
+        connector = overture_acquisition.OvertureConnector(
+            mirror=request.connector_id == "overture-mirror"
+        )
         if spec.source_ids and request.source_id not in spec.source_ids:
             raise AcquisitionError("policy_rejected", "Source not selected by project.")
     else:
@@ -568,9 +579,16 @@ def _acquire_offline_impl(
             or request.temporal_start > request.temporal_end
         ):
             raise AcquisitionError("invalid_temporal_range", "provide an ordered temporal range")
-        raise AcquisitionError(
-            "unsupported_temporal_query", "fixture does not support temporal queries"
-        )
+        if request.connector_id not in overture_acquisition.CONNECTORS:
+            raise AcquisitionError(
+                "unsupported_temporal_query", "Connector does not support temporal queries"
+            )
+    dates = None
+    if request.connector_id in overture_acquisition.CONNECTORS:
+        try:
+            dates = overture_acquisition.window(snapshot.source, request)
+        except LocalConnectorError as exc:
+            raise AcquisitionError(exc.code, str(exc)) from exc
     if spec.crs != "EPSG:4326":
         raise AcquisitionError("unsupported_crs", "fixture requires EPSG:4326")
 
@@ -606,6 +624,7 @@ def _acquire_offline_impl(
                 request,
                 request.deadline_seconds - (time.perf_counter() - start),
                 check,
+                project,
                 operator_env,
             )
             check()
@@ -625,8 +644,10 @@ def _acquire_offline_impl(
         data = connector.execute(spec.area.bbox)
     selection: dict[str, Any] | None = None
     transformations = [_USGS_AOI_TRANSFORMATION] if select_aoi else []
-    if request.connector_id == "overture":
+    if request.connector_id in overture_acquisition.CONNECTORS:
         transformations.append(overture_acquisition.TRANSFORM)
+        if dates:
+            transformations.append(overture_acquisition.TIME_TRANSFORM)
     antimeridian_evidence: dict[str, int | str] | None = None
     if normalize_antimeridian:
         try:
@@ -655,7 +676,9 @@ def _acquire_offline_impl(
         spec.area,
         coverage,
         datetime.fromisoformat(stamp),
-        temporal_supported=not (
+        update_window=dates,
+        temporal_supported=dates is not None
+        or not (
             request.temporal_start or request.temporal_end or snapshot.source.temporal_coverage
         ),
         source_consistent=snapshot.source_id == request.source_id
@@ -753,6 +776,7 @@ def _acquire_offline_impl(
                 "local-geojson": "local-geojson/1",
                 "usgs-earthquake-feed": "usgs-earthquake-feed/1",
                 "overture": "overture/1",
+                "overture-mirror": "overture-mirror/1",
             }[request.connector_id],
             request=request,
             usage=usage,
@@ -921,12 +945,19 @@ def _read_artifact(project: Path, artifact_id: str, *, require_validated: bool =
     # could never have executed under the current project and snapshot.
     request = artifact.provenance.request
     source = snapshot.source
+    dates = (
+        overture_acquisition.window(source, request)
+        if request.connector_id in overture_acquisition.CONNECTORS
+        else None
+    )
     select_aoi = (
         artifact.connector_id == "usgs-earthquake-feed" and aoi_selection_mode(source) == "within"
     )
     transformations = [_USGS_AOI_TRANSFORMATION] if select_aoi else []
-    if request.connector_id == "overture":
+    if request.connector_id in overture_acquisition.CONNECTORS:
         transformations.append(overture_acquisition.TRANSFORM)
+        if dates:
+            transformations.append(overture_acquisition.TIME_TRANSFORM)
     local_mode = source.metadata.get("antimeridian_mode", "none")
     if (
         artifact.connector_id == "local-geojson"
@@ -941,8 +972,10 @@ def _read_artifact(project: Path, artifact_id: str, *, require_validated: bool =
         spec.area is None
         or spec.crs != artifact.crs
         or (request.area is not None and request.area != spec.area)
-        or request.temporal_start is not None
-        or request.temporal_end is not None
+        or (
+            dates is None
+            and (request.temporal_start is not None or request.temporal_end is not None)
+        )
         or source.temporal_coverage is not None
         or source.coverage_start is not None
         or source.coverage_end is not None
@@ -957,7 +990,7 @@ def _read_artifact(project: Path, artifact_id: str, *, require_validated: bool =
             )
         )
         or (
-            artifact.connector_id in NETWORK_CONNECTORS
+            artifact.connector_id in NETWORK_CONNECTORS | {"overture-mirror"}
             and artifact.schema_version != "geoproduct-artifact/v3"
         )
         or (
@@ -999,9 +1032,9 @@ def _read_artifact(project: Path, artifact_id: str, *, require_validated: bool =
             spec.area,
             source.coverage_bbox,
             detailed.timestamp,
-            temporal_supported=not (
-                request.temporal_start or request.temporal_end or source.temporal_coverage
-            ),
+            update_window=dates,
+            temporal_supported=dates is not None
+            or not (request.temporal_start or request.temporal_end or source.temporal_coverage),
             source_consistent=snapshot.source_id == request.source_id
             and snapshot.digest == request.snapshot_digest
             and source.connector == request.connector_id
@@ -1102,7 +1135,7 @@ def _read_artifact(project: Path, artifact_id: str, *, require_validated: bool =
                 raise AcquisitionError(
                     "provenance_evidence_mismatch", "invalid captured source evidence"
                 ) from exc
-        if artifact.connector_id == "overture":
+        if artifact.connector_id in overture_acquisition.CONNECTORS:
             try:
                 if spec.source_ids and source.source_id not in spec.source_ids:
                     raise ValueError("source not selected")
@@ -1121,7 +1154,7 @@ def _read_artifact(project: Path, artifact_id: str, *, require_validated: bool =
                 ):
                     raise ValueError("invalid retrieval time")
                 replayed, details = overture_acquisition.replay(
-                    source, artifact.provenance.usage, spec.area, raw, stamp
+                    source, artifact.provenance.usage, spec.area, raw, stamp, request
                 )
                 if _bytes(replayed) != _bytes(artifact.data):
                     raise ValueError("capture mismatch")

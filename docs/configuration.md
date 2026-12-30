@@ -195,8 +195,9 @@ identify the tested places partition. Substitute a retained, reviewed release.
 ```
 
 Use the theme/type pairs above. Metadata values are strings. The index setting
-must match the operator's boolean. No custom endpoint, filter, mirror, arbitrary
-metadata or temporal query is supported. The source licence identifier and
+must match the operator's boolean. Only the project mirror and source-update
+window described below extend these fields. Custom endpoints and arbitrary
+queries are unsupported. The source licence identifier and
 attribution text must match the approved theme exactly. Record the actual
 permission declarations after reviewing the applicable terms. Unknown access,
 credentials or required rights stop acquisition. Declare derivatives and credit,
@@ -230,6 +231,41 @@ which fails QA. The bundle retains the full normalized record capture, including
 cross-boundary records, so review storage and privacy constraints before use.
 Reopening replays selection locally. It does not download the original Parquet
 partitions or reauthorize a new acquisition.
+
+#### Offline project mirror
+
+Use a reviewed local subset of an Overture release. Supply the files yourself.
+For places, put only regular, nonempty GeoParquet files under the project's
+`inputs/overture/2026-12-16.0/theme=places/type=place/`. Use simple ASCII names
+like `part-01.parquet`. No links or nested folders. Limit the inventory to 32
+files and 512 MiB combined. Allow space for a temporary copy of the same size.
+
+1. Run `geoproduct overture-digest PROJECT_ID 2026-12-16.0 places`. Verify the
+   inventory independently before trusting the digest. It pins bytes and names,
+   without proving origin, redistribution rights or geographic completeness.
+2. Use `overture-mirror` for both the source field `connector` and the request
+   field `connector_id`. Set the source location to
+   `project:inputs/overture/2026-12-16.0/theme=places/type=place/`. Keep
+   `release` and `aoi_selection`, set metadata `spatial_index` to the string
+   `"false"` and add `mirror_sha256` from the digest command.
+3. In the operator catalogue set `directory` to `project:inputs/overture` and
+   both `network` and `spatial_index` to boolean false. Use the same release
+   and reviewed theme credits. This directory token is for projects only.
+4. Register, associate and acquire as above, omitting `--allow-network`.
+   The worker verifies its private copy before querying it. Changed inputs
+   require review and a new snapshot. Reopening uses captured evidence alone.
+
+#### Optional update window
+
+For either project connector, add `"temporal_basis":"any_source_update_utc"`
+to source metadata before association. Supply both `"temporal_start":"2026-12-07"`
+and `"temporal_end":"2026-12-07"` in the request for one UTC day. Dates are
+inclusive. Each whole feature inside the AOI must have parseable offset-aware
+`sources[].update_time` values for all contributors. Any matching contributor
+qualifies the feature. Unknown times fail the operation. Omit all three fields
+for an undated scan. Filtering happens after capture and cannot reduce download
+cost. Excluded records remain in evidence. This says when a contributor updated
+data, without establishing real-world validity, observation time or licence dates.
 
 ## Client configuration
 

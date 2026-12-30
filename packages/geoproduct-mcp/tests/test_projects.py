@@ -162,16 +162,17 @@ async def workflow(state: ServerState) -> None:
         )
         assert "policy forbids" in str(denied)
         online = await setup(client, False)
-        for flag in ("confirm", "allow_network"):
-            denied = await invoke(
-                client,
-                "acquire_source",
-                request=network | {"project_id": online},
-                usage={},
-                error=True,
-                **{flag: True},
-            )
-            assert "require allow_network" in str(denied)
+        for connector in ("usgs-earthquake-feed", "overture"):
+            for flag in ("confirm", "allow_network"):
+                denied = await invoke(
+                    client,
+                    "acquire_source",
+                    request=network | {"project_id": online, "connector_id": connector},
+                    usage={},
+                    error=True,
+                    **{flag: True},
+                )
+                assert "require allow_network" in str(denied)
         for location in ("project:../outside", "/outside/secret", "project:/absolute"):
             await invoke(
                 client,

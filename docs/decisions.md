@@ -1,5 +1,16 @@
 # Status and decisions
 
+## Project Overture capture
+
+Use the existing release-pinned provider's record query for all four themes.
+Do not start a nested pipeline or rely on a mutable cache entry. Require exact
+agreement on theme, location, release, spatial index permission, licence and
+credit. Preserve the complete normalized capture and hash it before selection.
+Explicit within selection avoids cutting source geometry while retaining the
+records needed to audit exclusions. The project deadline and cancellation
+callback also govern queue and worker waits. Publication retains its existing
+commit boundary. Source declarations do not prove coverage or legal rights.
+
 ## Public Overture download and execution budgets
 
 Run remote collection in a disposable Python process. Give DuckDB opaque file

@@ -28,6 +28,14 @@ topological parity, streaming and end-to-end acceleration remain unverified.
 
 ## Project acquisition addition
 
+The [Overture project connector](configuration.md#project-acquisition-with-overture)
+shares the metered public scan worker, operator catalogue and provider throttle.
+The project layer checks its own network policy, source snapshot, coverage and
+usage first. It stores the normalized provider response with the v3 artifact,
+selects whole features by the project's AOI rules, and uses the same evidence,
+QA, operation locks and journaled publication as existing connectors. Replay
+requires neither current operator settings nor an available public release.
+
 The project acquisition APIs include a built-in `local-geojson/1` connector for user-provided,
 snapshot-pinned project files. The source registry supplies declared terms, coverage, CRS,
 project-relative location and input digest. Policy checks precede file reading; validated WGS84

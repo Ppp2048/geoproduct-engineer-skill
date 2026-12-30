@@ -57,8 +57,9 @@ Recorded terms are declarations, not legal advice.
 
 **In progress.** Synthetic, project-local GeoJSON and USGS summary-feed connectors exist, including
 an opt-in live USGS smoke test. The optional Overture pipeline provider supports pinned
-GeoParquet with per-theme operator approval. Overture and OSM pipeline providers
-are separate from the new project-acquisition contract. Depends on Phases 1–3 and Phase 5
+GeoParquet with per-theme operator approval. Project acquisition also supports
+snapshot-pinned public Overture with whole-feature selection. OSM remains a
+separate pipeline provider. Depends on Phases 1–3 and Phase 5
 validation boundaries.
 Completion requires capability discovery, policy and coverage checks, versioned source identity,
 bounded acquisition, authentication where needed, retries, pagination, cancellation, partial-failure

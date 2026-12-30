@@ -171,6 +171,66 @@ class or subtype in order. See [the places guide](https://docs.overturemaps.org/
 Source confidence is preserved as `overture_confidence` separately from the engine
 score. Use `site_keys: []` to disable the default `gers` identifier rule.
 
+### Project acquisition with Overture
+
+Use the network catalogue above and an EPSG:4326 project with a bounding box,
+`offline: false` and external services allowed or subject to approval. If
+`source_ids` is nonempty it must include your source ID. Register a source
+with connector `overture`, publisher, name, ID, category matching the theme,
+declared `coverage_bbox` covering the project, `crs: "EPSG:4326"` and
+`formats: ["geojson"]` for the connector output. For example, these fields
+identify the tested places partition. Substitute a retained, reviewed release.
+
+```json
+{
+  "connector": "overture",
+  "category": "places",
+  "location": "s3://overturemaps-us-west-2/release/2026-12-16.0/theme=places/type=place/",
+  "metadata": {
+    "release": "2026-12-16.0",
+    "spatial_index": "true",
+    "aoi_selection": "within"
+  }
+}
+```
+
+Use the theme/type pairs above. Metadata values are strings. The index setting
+must match the operator's boolean. No custom endpoint, filter, mirror, arbitrary
+metadata or temporal query is supported. The source licence identifier and
+attribution text must match the approved theme exactly. Record the actual
+permission declarations after reviewing the applicable terms. Unknown access,
+credentials or required rights stop acquisition. Declare derivatives and credit,
+plus any commercial or redistribution use. Do not authorize undeclared uses.
+
+For an existing project and complete source record, run in the same workspace:
+
+```sh
+geoproduct source register source.json
+geoproduct source associate PROJECT_ID SOURCE_ID
+# Copy snapshot.digest into request.json.
+geoproduct acquire PROJECT_ID request.json --allow-network --usage '{"derivatives":true,"attribution_provided":true}'
+geoproduct artifact PROJECT_ID ARTIFACT_ID
+```
+
+`request.json` needs `project_id`, `source_id`, `snapshot_digest`,
+`connector_id: "overture"`, `deadline_seconds` (at most 60) and optionally
+`max_bytes` (default 100000, maximum 1000000). Supply a stable
+`request_id` of the form `request_` followed by 32 lowercase hex characters
+to reuse a completed operation. MCP `acquire_source` requires both `confirm`
+and `allow_network`. Python callers use `acquire_source` or `execute_source`.
+
+Each new operation uses the metered scan worker without the pipeline response
+cache. The smaller remaining project or operator time budget governs the worker.
+The catalogue controls HTTP payload bytes. The request byte limit separately
+bounds the normalized capture and output GeoJSON. More than 1000 intersecting
+records fails before selection. Choose a smaller area for oversized acquisitions.
+Only whole geometries within the project are selected. No clipping occurs.
+A division larger than the project may therefore leave an empty selection,
+which fails QA. The bundle retains the full normalized record capture, including
+cross-boundary records, so review storage and privacy constraints before use.
+Reopening replays selection locally. It does not download the original Parquet
+partitions or reauthorize a new acquisition.
+
 ## Client configuration
 
 Most clients take a JSON block like the one below (Claude Desktop's `claude_desktop_config.json`, Cursor's `.cursor/mcp.json`, and others use the same `mcpServers` shape). Replace the paths and the contact address with your own.

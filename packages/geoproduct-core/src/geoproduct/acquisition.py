@@ -8,7 +8,7 @@ import json
 import math
 import re
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -18,6 +18,7 @@ from pydantic import Field, ValidationError, model_validator
 from shapely.errors import GEOSException
 from shapely.geometry import shape
 
+from geoproduct import overture_acquisition
 from geoproduct.acquisition_lifecycle import (
     Operation,
     Transition,
@@ -28,6 +29,7 @@ from geoproduct.acquisition_lifecycle import (
 )
 from geoproduct.acquisition_qa import DetailedQA, QACheck, assess
 from geoproduct.connector_contract import (
+    NETWORK_CONNECTORS,
     Connector,
     ConnectorError,
     ConnectorInfo,
@@ -128,9 +130,9 @@ class Provenance(Contract):
     snapshot_digest: str
     licence: dict[str, Any]
     policy: dict[str, Any]
-    connector: Literal["offline-fixture/1", "local-geojson/1", "usgs-earthquake-feed/1"] = (
-        "offline-fixture/1"
-    )
+    connector: Literal[
+        "offline-fixture/1", "local-geojson/1", "usgs-earthquake-feed/1", "overture/1"
+    ] = "offline-fixture/1"
     checksum: str
     acquired_at: str
     qa: QAReport
@@ -176,9 +178,9 @@ class Artifact(Contract):
     project_id: str
     source_id: str
     snapshot_digest: str = Field(pattern=r"^[0-9a-f]{64}$")
-    connector_id: Literal["offline-fixture", "local-geojson", "usgs-earthquake-feed"] = (
-        "offline-fixture"
-    )
+    connector_id: Literal[
+        "offline-fixture", "local-geojson", "usgs-earthquake-feed", "overture"
+    ] = "offline-fixture"
     connector_version: Literal["1"] = "1"
     acquired_at: str
     checksum: str = Field(pattern=r"^[0-9a-f]{64}$")
@@ -256,6 +258,7 @@ def available_connectors() -> list[ConnectorInfo]:
         OfflineFixtureConnector().info,
         LocalGeoJSONConnector().info,
         USGSEarthquakeConnector().info,
+        overture_acquisition.OvertureConnector().info,
     ]
 
 
@@ -384,7 +387,7 @@ def acquire_offline(
     *,
     cancelled: Callable[[], bool] = lambda: False,
 ) -> Artifact:
-    if request.connector_id == "usgs-earthquake-feed":
+    if request.connector_id in NETWORK_CONNECTORS:
         raise AcquisitionError("network_not_allowed", "use the explicit network acquisition API")
     return acquire_source(project, request, usage, cancelled=cancelled)
 
@@ -395,6 +398,7 @@ def acquire_source(
     usage: UsageRequest,
     *,
     cancelled: Callable[[], bool] = lambda: False,
+    operator_env: Mapping[str, str] | None = None,
 ) -> Artifact:
     """Acquire a registered source; network connectors require this explicit API."""
     spec = open_project(project)
@@ -419,7 +423,7 @@ def acquire_source(
                 continue
             return read_artifact(project, previous.artifact_id, require_validated=False)
         return _start_acquisition(
-            project, request, usage, spec.project_id, request_digest, cancelled
+            project, request, usage, spec.project_id, request_digest, cancelled, operator_env
         )
 
 
@@ -430,6 +434,7 @@ def _start_acquisition(
     project_id: str,
     request_digest: str,
     cancelled: Callable[[], bool],
+    operator_env: Mapping[str, str] | None = None,
 ) -> Artifact:
     operation = Operation(
         operation_id=f"operation_{uuid4().hex}",
@@ -446,7 +451,9 @@ def _start_acquisition(
             operation.advance("acquiring")
             save_operation(project, operation)
             _acquisition_boundary("acquiring")
-            return _acquire_offline_impl(project, request, usage, operation, cancelled=cancelled)
+            return _acquire_offline_impl(
+                project, request, usage, operation, cancelled=cancelled, operator_env=operator_env
+            )
         except Exception:
             if operation.state not in {"validated", "rejected", "recovery_required"}:
                 operation.advance("recovery_required", "acquisition failed or was interrupted")
@@ -461,6 +468,7 @@ def _acquire_offline_impl(
     operation: Operation,
     *,
     cancelled: Callable[[], bool] = lambda: False,
+    operator_env: Mapping[str, str] | None = None,
 ) -> Artifact:
     """Run an approved built-in connector under the acquisition lifecycle."""
     # Windows Python 3.12 monotonic ticks can span an entire local read.
@@ -469,7 +477,7 @@ def _acquire_offline_impl(
     spec = open_project(project)
     if spec.project_id != request.project_id:
         raise AcquisitionError("project_mismatch", "request project does not match")
-    if request.connector_id == "usgs-earthquake-feed" and (
+    if request.connector_id in NETWORK_CONNECTORS and (
         spec.offline is not False or spec.external_services not in {"allowed", "approval_required"}
     ):
         raise AcquisitionError("network_policy_rejected", "project does not allow network access")
@@ -495,7 +503,12 @@ def _acquire_offline_impl(
         raise AcquisitionError(
             "temporal_review_required", "source temporal conditions require review"
         )
-    connector: OfflineFixtureConnector | LocalGeoJSONConnector | USGSEarthquakeConnector
+    connector: (
+        OfflineFixtureConnector
+        | LocalGeoJSONConnector
+        | USGSEarthquakeConnector
+        | overture_acquisition.OvertureConnector
+    )
     select_aoi = False
     normalize_antimeridian = False
     if request.connector_id == "offline-fixture":
@@ -510,6 +523,10 @@ def _acquire_offline_impl(
             raise AcquisitionError(
                 "derivatives_required", "antimeridian normalization requires derivatives use"
             )
+    elif request.connector_id == "overture":
+        connector = overture_acquisition.OvertureConnector()
+        if spec.source_ids and request.source_id not in spec.source_ids:
+            raise AcquisitionError("policy_rejected", "Source not selected by project.")
     else:
         connector = USGSEarthquakeConnector()
         if snapshot.source.category != "earthquakes":
@@ -580,6 +597,20 @@ def _acquire_offline_impl(
                 )
         except LocalConnectorError as exc:
             raise AcquisitionError(exc.code, str(exc)) from exc
+    elif isinstance(connector, overture_acquisition.OvertureConnector):
+        try:
+            data, input_checksum, retrieval, captured_input = connector.execute(
+                snapshot.source,
+                usage,
+                spec.area,
+                request,
+                request.deadline_seconds - (time.perf_counter() - start),
+                check,
+                operator_env,
+            )
+            check()
+        except LocalConnectorError as exc:
+            raise AcquisitionError(exc.code, str(exc)) from exc
     elif isinstance(connector, USGSEarthquakeConnector):
         try:
             remaining = request.deadline_seconds - (time.perf_counter() - start)
@@ -594,6 +625,8 @@ def _acquire_offline_impl(
         data = connector.execute(spec.area.bbox)
     selection: dict[str, Any] | None = None
     transformations = [_USGS_AOI_TRANSFORMATION] if select_aoi else []
+    if request.connector_id == "overture":
+        transformations.append(overture_acquisition.TRANSFORM)
     antimeridian_evidence: dict[str, int | str] | None = None
     if normalize_antimeridian:
         try:
@@ -719,6 +752,7 @@ def _acquire_offline_impl(
                 "offline-fixture": "offline-fixture/1",
                 "local-geojson": "local-geojson/1",
                 "usgs-earthquake-feed": "usgs-earthquake-feed/1",
+                "overture": "overture/1",
             }[request.connector_id],
             request=request,
             usage=usage,
@@ -891,6 +925,8 @@ def _read_artifact(project: Path, artifact_id: str, *, require_validated: bool =
         artifact.connector_id == "usgs-earthquake-feed" and aoi_selection_mode(source) == "within"
     )
     transformations = [_USGS_AOI_TRANSFORMATION] if select_aoi else []
+    if request.connector_id == "overture":
+        transformations.append(overture_acquisition.TRANSFORM)
     local_mode = source.metadata.get("antimeridian_mode", "none")
     if (
         artifact.connector_id == "local-geojson"
@@ -914,18 +950,18 @@ def _read_artifact(project: Path, artifact_id: str, *, require_validated: bool =
         or (artifact.connector_id == "offline-fixture" and source.category != "synthetic")
         or (artifact.connector_id == "usgs-earthquake-feed" and source.category != "earthquakes")
         or (
-            artifact.connector_id == "usgs-earthquake-feed"
+            artifact.connector_id in NETWORK_CONNECTORS
             and (
                 spec.offline is not False
                 or spec.external_services not in {"allowed", "approval_required"}
             )
         )
         or (
-            artifact.connector_id == "usgs-earthquake-feed"
+            artifact.connector_id in NETWORK_CONNECTORS
             and artifact.schema_version != "geoproduct-artifact/v3"
         )
         or (
-            artifact.connector_id == "usgs-earthquake-feed"
+            artifact.connector_id in NETWORK_CONNECTORS
             and source.licence.credentials == "restricted"
         )
         or source.crs
@@ -1065,6 +1101,36 @@ def _read_artifact(project: Path, artifact_id: str, *, require_validated: bool =
             except (ValueError, TypeError, binascii.Error) as exc:
                 raise AcquisitionError(
                     "provenance_evidence_mismatch", "invalid captured source evidence"
+                ) from exc
+        if artifact.connector_id == "overture":
+            try:
+                if spec.source_ids and source.source_id not in spec.source_ids:
+                    raise ValueError("source not selected")
+                encoded = evidence.processing_parameters["captured_input_base64"]
+                if not isinstance(encoded, str) or len(encoded) > 4 * (
+                    (request.max_bytes + 2) // 3
+                ):
+                    raise ValueError("invalid capture size")
+                raw = base64.b64decode(encoded, validate=True)
+                if len(raw) > request.max_bytes:
+                    raise ValueError("capture exceeds limit")
+                stamp = evidence.processing_parameters["retrieval"]["retrieved_at"]
+                timestamp = datetime.fromisoformat(stamp)
+                if timestamp.tzinfo is None or timestamp > datetime.fromisoformat(
+                    artifact.acquired_at
+                ):
+                    raise ValueError("invalid retrieval time")
+                replayed, details = overture_acquisition.replay(
+                    source, artifact.provenance.usage, spec.area, raw, stamp
+                )
+                if _bytes(replayed) != _bytes(artifact.data):
+                    raise ValueError("capture mismatch")
+                input_checksum = hashlib.sha256(raw).hexdigest()
+                parameters["retrieval"] = details
+                parameters["captured_input_base64"] = base64.b64encode(raw).decode("ascii")
+            except (KeyError, TypeError, ValueError, binascii.Error, GEOSException) as exc:
+                raise AcquisitionError(
+                    "provenance_evidence_mismatch", "Invalid Overture capture"
                 ) from exc
         expected_evidence = ProvenanceEvidence(
             project_id=spec.project_id,

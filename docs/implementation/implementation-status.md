@@ -13,8 +13,24 @@ The [offline cross-check](../../examples/pipelines/overture-osm-crosscheck.yaml)
 combines Sample Town sources, deduplicates, matches footprints and exports GeoJSON.
 GERS IDs are site keys subject to existing contradiction and distance checks.
 Run manifests carry provider release and theme notices. Supplied confidence and source
-attributes remain distinct from calculated confidence. This is separate from the
-project acquisition lifecycle.
+attributes remain distinct from calculated confidence.
+
+### Policy-aware Overture projects
+
+The [project connector](../configuration.md#project-acquisition-with-overture)
+now accepts pinned public releases through Python, CLI and the MCP projects
+group. It requires explicit network approval, matching credits and authorized
+derivatives. It records normalized input, SHA-256, GERS IDs, retrieval details
+and inclusion counts. Replay rechecks the original snapshot and reproduces the
+selected GeoJSON without network access. Offline tests cover four themes, policy
+refusals, truncation, retry, cancellation, CLI consent and capture tampering.
+
+On Windows, the separate live Monaco project test for release `2026-12-16.0`
+reopened 11/11 places, 1/7 buildings and 8/22 transportation segments under
+whole-feature selection. Live divisions were tested only in the pipeline.
+Project mirrors, temporal filters and partial geometry clipping remain unsupported.
+No claim of legal clearance, completeness or a hard deadline for filesystem
+publication is made.
 
 Offline checks cover WGS84 geometry intersection, holes, seam queries, provider
 resolution, theme terms, failure paths, cache reuse and MCP approval. The operator

@@ -79,9 +79,19 @@ class Throttle:
         self._sleep = sleep
 
     @contextmanager
-    def slot(self, *, deadline: float | None = None) -> Iterator[None]:
-        timeout = None if deadline is None else max(0.0, deadline - self._clock())
-        if not self._slots.acquire(timeout=timeout):
+    def slot(
+        self, *, deadline: float | None = None, check: Callable[[], None] | None = None
+    ) -> Iterator[None]:
+        while True:
+            if check:
+                check()
+            timeout = None if deadline is None else max(0.0, deadline - self._clock())
+            if self._slots.acquire(
+                timeout=min(timeout, 0.1) if check and timeout is not None else timeout
+            ):
+                break
+            if check and deadline is not None and self._clock() < deadline:
+                continue
             raise GeoProductError(
                 ErrorCode.timeout, "Provider queue deadline expired.", retryable=False
             )

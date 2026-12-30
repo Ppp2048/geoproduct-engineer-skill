@@ -13,7 +13,7 @@ from pydantic import Field, JsonValue, StrictBool, ValidationError
 
 from geoproduct import project
 from geoproduct.acquisition_lifecycle import Operation
-from geoproduct.connector_contract import ExecutionRequest
+from geoproduct.connector_contract import NETWORK_CONNECTORS, ExecutionRequest
 from geoproduct.project_paths import project_path
 from geoproduct.routing import route
 from geoproduct.schemas import Contract
@@ -224,14 +224,15 @@ def register_projects(server: MCPServer, state: ServerState, selected: Sequence[
     ) -> Annotated[CallToolResult, Receipt]:
         """Acquire one pinned source. Reuse request_id for retries.
 
-        USGS requires opt-in and confirmation of unestimated calls.
+        USGS and Overture require opt-in and confirmation of unestimated calls.
         """
 
         def acquire(job: Job) -> Done:
             from geoproduct import acquisition
 
             path = folder(request.project_id)
-            network = request.connector_id == "usgs-earthquake-feed"
+
+            network = request.connector_id in NETWORK_CONNECTORS
             if network:
                 spec = project.open_project(path)
                 if spec.offline is not False or spec.external_services not in {
@@ -244,9 +245,15 @@ def register_projects(server: MCPServer, state: ServerState, selected: Sequence[
                         "Unestimated external calls require allow_network and user confirmation."
                     )
             stop_if_cancelled(job)
-            execute = acquisition.acquire_source if network else acquisition.acquire_offline
             try:
-                artifact = execute(path, request, usage, cancelled=job.cancel.is_set)
+                if network:
+                    artifact = acquisition.acquire_source(
+                        path, request, usage, cancelled=job.cancel.is_set, operator_env=state.env
+                    )
+                else:
+                    artifact = acquisition.acquire_offline(
+                        path, request, usage, cancelled=job.cancel.is_set
+                    )
             except acquisition.AcquisitionError as exc:
                 raise invalid(
                     "Acquisition failed.", reason=exc.code, request_id=request.request_id

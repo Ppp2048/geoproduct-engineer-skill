@@ -3,6 +3,7 @@
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -28,7 +29,7 @@ def remaining(deadline: float) -> float:
     return seconds
 
 
-def execute(scan: Scan, deadline: float) -> bytes:
+def execute(scan: Scan, deadline: float, *, check: Callable[[], None] | None = None) -> bytes:
     with TemporaryDirectory(prefix="gpe-overture-") as folder:
         root = Path(folder)
         (root / "request").write_text(scan.model_dump_json(), encoding="utf8")
@@ -40,11 +41,15 @@ def execute(scan: Scan, deadline: float) -> bytes:
             stderr=subprocess.DEVNULL,
         ) as process:
             try:
-                code = process.wait(timeout=remaining(deadline))
-            except subprocess.TimeoutExpired:
-                raise GeoProductError(
-                    ErrorCode.timeout, "Overture scan deadline expired.", retryable=False
-                ) from None
+                while True:
+                    if check is not None:
+                        check()
+                    wait = remaining(deadline)
+                    try:
+                        code = process.wait(timeout=min(wait, 0.1) if check else wait)
+                        break
+                    except subprocess.TimeoutExpired:
+                        remaining(deadline)
             finally:
                 if process.poll() is None:
                     process.kill()

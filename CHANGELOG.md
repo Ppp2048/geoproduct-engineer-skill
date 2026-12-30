@@ -4,6 +4,9 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Add policy-aware public Overture project acquisition with explicit network
+  approval, replayable record capture and whole-feature AOI selection.
+
 - Limit public Overture downloads and worker execution per scan. Re-sync the
   Overture extra for the metered fsspec reader. See [limits](docs/configuration.md#overture-maps).
 

@@ -101,7 +101,7 @@ Read the one that matches the task before starting. Several often combine; geogr
 | Turn research, a file or map data into a clean dataset | [workflows/dataset-creation.md](workflows/dataset-creation.md) |
 | Merge duplicates and aliases, handle conflicting values | [workflows/entity-resolution.md](workflows/entity-resolution.md) |
 | Link records to building footprints | [workflows/building-matching.md](workflows/building-matching.md) |
-| Preview records, confidence or building matches | [references/delivery.md](references/delivery.md) |
+| Deliver GeoPackage or GeoParquet, preview records or review matches | [references/delivery.md](references/delivery.md) |
 | Check an existing map or dataset for errors | [workflows/map-accuracy-audit.md](workflows/map-accuracy-audit.md) |
 | Networks and assets: transport, utilities, telecom, roads | [workflows/infrastructure-research.md](workflows/infrastructure-research.md) |
 | Raster sampling, zonal statistics, proximity, routing, travel time, coverage, containment and measurement | [workflows/spatial-analysis.md](workflows/spatial-analysis.md) |

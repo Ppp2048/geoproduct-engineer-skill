@@ -103,3 +103,8 @@ For visual review, use `export.map_preview` on validated records. Keep the
 evidence and source credits in the HTML. Explain missing locations, estimates
 and conflicts. Review disclosure before sharing. Leave external tiles off
 unless the operator and viewer approve. Retain GeoJSON for data exchange.
+
+For GeoPackage or GeoParquet use the pipeline stages `export.geopackage`
+or `export.geoparquet` (requires the parquet extra). Deliver the data,
+provenance and manifest together. Verify both file hashes and preserve
+attribution. Do not request these formats from `export_geo_dataset`.

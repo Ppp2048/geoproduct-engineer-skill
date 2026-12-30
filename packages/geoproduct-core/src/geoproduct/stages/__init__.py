@@ -11,6 +11,7 @@ from geoproduct.stages.collect import (
     collect_file,
     collect_records,
 )
+from geoproduct.stages.formats import export_geopackage, export_geoparquet
 from geoproduct.stages.geoprocess import (
     spatial_buffer,
     spatial_coverage,
@@ -58,6 +59,8 @@ BUILTIN_STAGES = (
     quality_gate,
     export_map_preview,
     export_geojson,
+    export_geopackage,
+    export_geoparquet,
     export_csv,
     report_quality,
 )

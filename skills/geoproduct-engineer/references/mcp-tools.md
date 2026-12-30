@@ -137,3 +137,7 @@ requires confirmation. Do not raise limits silently.
 
 For HTML review use the pipeline tools with `export.map_preview` on a records
 stage. Report the output path. Keep tiles off unless explicitly approved.
+
+For GeoPackage or GeoParquet use the pipeline tools with
+`export.geopackage` or `export.geoparquet` on records. The latter needs
+the parquet extra on the server. Return all three file references.

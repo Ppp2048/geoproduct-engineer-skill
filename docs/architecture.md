@@ -256,7 +256,7 @@ The function receives `(ctx, input, params)` and returns a `StageResult` with th
 | Raster enrichment | `enrich.raster_sample`, `enrich.zonal_stats` | One selected COG, offline verification |
 | Network travel | `enrich.route`, `spatial.isochrone` | Live engine validation |
 | Quality | `quality.confidence` (per record), `validate.dataset` (dataset score and findings), `quality.gate` | |
-| Output | `export.geojson` (with a dataset manifest), `export.csv`, `export.map_preview`, `report.quality` (Markdown and JSON) | `export.json`, `export.gpkg` (extra) |
+| Output | `export.geojson` (with a dataset manifest), `export.csv`, `export.geopackage`, `export.geoparquet`, `export.map_preview`, `report.quality` (Markdown and JSON) | `export.json` |
 
 Source evaluation needs no stage: the agent's ratings travel on each `Source`, and the score is derived from them (decision 15). The `register_source` tool records them.
 
@@ -645,3 +645,36 @@ retain dist/LICENSE.txt, update NOTICE and rerun browser and wheel checks.
 The exported script omits the external source map directive. No Node runtime
 or remote script is required. Client-side hashes do not authenticate a
 tampered HTML file. Only open trusted files.
+
+## Vector export
+
+Append one or both stages to a pipeline with a records stage named `checked`.
+
+```yaml
+- id: gis
+  uses: export.geopackage
+  input: checked
+  with: {name: sites}
+- id: analytics
+  uses: export.geoparquet
+  input: checked
+  with: {name: sites}
+```
+
+GeoPackage uses SQLite (layer `records`, EPSG:4326). GeoParquet 1.1 uses
+DuckDB with its built-in Parquet writer (`uv sync --locked --all-packages --extra parquet`).
+No spatial extension download. Both carry longitude/latitude WKB, optional Z,
+nullable geometry, record_id, name, status and record_json. Geometry must
+round-trip without repair. Missing locations remain null.
+
+Keep `sites.gpkg` or `sites.parquet` with the matching
+`.provenance.json` and `.manifest.json` appended to the full filename.
+Check both SHA-256 hashes against a trusted manifest before use. Decode
+record_json, restore geometry from WKB and join evidence by ID to the
+sidecar, then sources by source_id. The existing pipeline publication and
+copy_to rules apply. The direct MCP dataset export tool is unchanged.
+
+Native writers use private scratch space. GeoParquet inserts batches of
+1,024 rows with one DuckDB thread and a 512 MB buffer setting. Neither
+bounds process memory. The input and finished file still fit in memory.
+Cancellation is cooperative between records and before publication.

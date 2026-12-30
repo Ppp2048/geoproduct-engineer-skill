@@ -159,13 +159,12 @@ def test_overture_doctor_and_check_agree() -> None:
     assert run("check", "input.geojson").returncode == 2
 
 
-def test_partial_overture_install(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("missing", ["duckdb_extension_httpfs", "fsspec"])
+def test_partial_overture_install(monkeypatch: pytest.MonkeyPatch, missing: str) -> None:
     import importlib.util
 
-    monkeypatch.setattr(
-        importlib.util, "find_spec", lambda n: None if n == "duckdb_extension_httpfs" else object()
-    )
-    assert api["doctor"]()["overture"]["missing"] == ["duckdb_extension_httpfs"]
+    monkeypatch.setattr(importlib.util, "find_spec", lambda n: None if n == missing else object())
+    assert api["doctor"]()["overture"]["missing"] == [missing]
     plan = api["route"]("Collect Overture", {}, set())
     assert any("extra overture" in blocker for blocker in plan["blockers"])
 

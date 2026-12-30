@@ -48,7 +48,7 @@ INTENTS = (
 
 def overture_extra() -> dict[str, Any]:
     """Probe the current interpreter only. Never load a native module during planning."""
-    modules = ("duckdb", "duckdb_extension_spatial", "duckdb_extension_httpfs")
+    modules = ("fsspec", "duckdb", "duckdb_extension_spatial", "duckdb_extension_httpfs")
     missing = [mod for mod in modules if importlib.util.find_spec(mod) is None]
     return {
         "provider": "overture",

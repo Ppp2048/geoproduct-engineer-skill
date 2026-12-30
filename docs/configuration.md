@@ -92,9 +92,8 @@ illustrates the structure with an intentionally empty allowlist.
   `GEOPRODUCT_USER_AGENT`. The provider uses a fixed public Overture bucket.
   The optional spatial index below also queries Overture's STAC host.
   The MCP run requires confirmation. The CLI uses the operator's prior approval.
-  Each remote scan counts as one logical provider request. DuckDB performs multiple
-  HTTP requests, whose count, total transfer and overall wall time are unbounded
-  by the result limit. The shared throttle serializes remote scans within the process.
+  Each remote scan counts as one logical provider request. The metered reader
+  makes multiple HTTP requests under a shared budget. The shared throttle serializes remote scans within the process.
   Eligible results use the workspace cache and configured TTL. A stage checkpoint
   can outlive cache entries. Start a fresh run after changing catalogue terms or files.
 
@@ -107,9 +106,27 @@ has changed. Existing run checkpoints are unaffected.
 Remote safety limits apply even to a tiny query. The provider rejects listings
 above 1,024 files after listing, more than 32 selected files, or results above
 the provider byte budget (default 50 MiB, including the lookahead record).
-Oversized queries fail instead of returning a partial selection. These are
-application checks. They do not cap S3 list response size, wire traffic, DuckDB
-native allocations, or elapsed time.
+Oversized queries fail instead of returning a partial selection. The optional Overture extra now includes fsspec. Re-sync it after upgrading.
+
+Set two optional integer fields in the operator catalogue, alongside `network`.
+For example, `"max_download_bytes":134217728, "timeout_seconds":180` sets
+128 MiB and three minutes per public scan. Defaults are 512 MiB and 600 seconds.
+Allowed ranges are 1 byte through 8 GiB and 1 through 1,800 seconds.
+
+- One counter covers up to two S3 listing pages (1 MiB each), all STAC items
+  and every requested Parquet byte range, including repeated reads and read-ahead.
+  Unknown-length metadata reserves the full item allowance before consuming the
+  body and returns unused capacity on success. Small budgets can refuse such
+  responses early. Over-budget requests fail with `too_large`. This limits
+  application payload, excluding headers, TLS framing and socket buffering.
+- A monotonic deadline starts before queueing. The parent kills and reaps the
+  scan process on expiry, including during DNS, transfer, native queries and
+  result serialization. Expiry returns a non-retryable `timeout`. No partial
+  result from the worker becomes a cache entry. The OS can delay process creation,
+  reaping, parent file IO and cleanup. This is a scan deadline, not a real-time
+  guarantee on caller return, downstream publication or an entire pipeline.
+- Cache hits do not spend download bytes. Each new scan has its own limits.
+  Local mirrors and Sample Town retain their in-process offline path.
 
 To enable spatial pruning, add `"spatial_index":true` alongside `"network":true`
 in the operator catalogue. This authorizes HTTPS metadata reads from
@@ -188,7 +205,7 @@ claude mcp add geoproduct -e GEOPRODUCT_USER_AGENT="my-research/0.1 (you@example
 claude mcp add --transport http geoproduct http://127.0.0.1:8000/mcp
 ```
 
-**After publication**, `uv run --directory …` becomes `uvx geoproduct-mcp`.
+**After publication**, `uv run --directory â€¦` becomes `uvx geoproduct-mcp`.
 
 ## Installing the Agent Skill
 

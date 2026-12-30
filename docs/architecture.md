@@ -168,7 +168,7 @@ The PRD suggested three separate packages (`core`, `schemas`, `providers`). They
 | Distribution | Dependencies |
 |---|---|
 | Core | `pydantic`, `shapely`, `rapidfuzz`, `pyyaml`, `numpy`, `httpx2` and `httpcore2` (decision 33). `pyproj` only when a stage needs a projected CRS (decision 20). |
-| Core extras | `[gpkg]` adds `pyogrio`; `[overture]` adds DuckDB with packaged spatial and httpfs extensions |
+| Core extras | `[gpkg]` adds `pyogrio`; `[overture]` adds DuckDB with packaged spatial and httpfs extensions and fsspec for metered reads |
 | MCP server | `geoproduct-core` (same version) and `mcp>=2.3,<3` |
 
 Python ≥ 3.12. CI runs on 3.12, 3.13 and 3.14, on Linux, Windows and macOS.

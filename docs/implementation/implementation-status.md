@@ -37,7 +37,13 @@ See [configuration](../configuration.md#overture-maps) for opt-in and limits.
 These counts measure candidate file reduction. No equivalent full-release
 baseline, byte-transfer savings, legal sufficiency, upstream bounds accuracy,
 live platform parity or complete regional coverage has been established.
-Queries can still take minutes. Transfer and total duration remain uncapped.
+Remote scans now share a payload budget across listing, STAC and conditional
+range reads. A parent deadline covers queueing and stops the isolated worker.
+Offline checks exercise concurrent charges, malformed responses, real DuckDB
+reads, and forced termination with a partial result. Windows live probes returned
+non-retryable `timeout` at a one-second limit and `too_large` at one byte.
+Wire overhead, OS cleanup delays and aggregate multi-stage costs remain outside
+these per-scan limits.
 
 Preview integration uses lazy metadata for fixture, Nominatim, Overpass and
 Overture. Discovery and estimates avoid runtime imports. The planner and doctor

@@ -116,7 +116,9 @@ def test_missing_agent_and_outside_workspace(tmp_path):
 def test_only_reviewed_remote_path_and_cache(tmp_path, monkeypatch):
     calls = []
 
-    def scan(paths, bbox, agent):
+    monkeypatch.setattr(overture, "execute", lambda scan, deadline: overture.collect_bytes(scan))
+
+    def scan(paths, bbox, agent, *_):
         calls.append((paths, bbox, agent))
         yield {"id": "test", "geometry": Point(0.004, 0.004).wkb, "confidence": 0.7}
 
@@ -280,7 +282,7 @@ def test_current_places_taxonomy_filter(tmp_path, monkeypatch):
         "taxonomy": {"primary": "hospital"},
         "basic_category": "healthcare",
     }
-    monkeypatch.setattr(overture, "_scan", lambda *_: iter([row]))
+    monkeypatch.setattr(overture, "_scan", lambda *_: (x for x in [row]))
     result = provider(tmp_path).features(query(tags={"category": "hospital"}))
     (place,) = result.items
     assert place.category == "hospital"
@@ -300,7 +302,7 @@ def test_bad_crs_and_invalid_geometry(tmp_path, monkeypatch):
             ).encode()
         )
     monkeypatch.setattr(
-        overture, "_scan", lambda *_: iter([{"id": "bad", "geometry": Point(210, 0).wkb}])
+        overture, "_scan", lambda *_: (x for x in [{"id": "bad", "geometry": Point(210, 0).wkb}])
     )
     with pytest.raises(GeoProductError) as exc:
         provider(tmp_path).features(query())
@@ -322,15 +324,8 @@ def test_bad_crs_and_invalid_geometry(tmp_path, monkeypatch):
 def test_reject_unexpected_partition_key(key):
     prefix = "s3://overturemaps-us-west-2/release/2026-01-01.0/theme=places/type=place/"
 
-    class Listing:
-        def execute(self, sql, args):
-            return self
-
-        def fetchall(self):
-            return [(prefix + key,)]
-
     with pytest.raises(ValueError, match="unexpected Overture partition"):
-        overture._remote_files(Listing(), prefix + "*.parquet")
+        overture._remote_files([prefix + key], prefix + "*.parquet")
 
 
 @pytest.mark.parametrize("failure", [None, "missing", "duplicate", "substitution", "ambiguous"])
@@ -355,12 +350,6 @@ def test_scan_binds_metadata_and_rows_to_one_listing(monkeypatch, failure):
             return self
 
         def fetchall(self):
-            if "glob(" in self.sql:
-                if failure == "missing":
-                    return []
-                if failure == "duplicate":
-                    return [(files[0],)] * 2
-                return [(file,) for file in files]
             assert "parquet_kv_metadata" in self.sql
             second = prefix + "other.parquet" if failure == "substitution" else files[1]
             return [(files[0], [geo]), (second, [geo, geo] if failure == "ambiguous" else [geo])]
@@ -371,7 +360,22 @@ def test_scan_binds_metadata_and_rows_to_one_listing(monkeypatch, failure):
 
     monkeypatch.setattr(overture, "_connection", lambda _: nullcontext(Scan()))
     pattern = prefix + "*.parquet"
-    scan = overture._scan([pattern], AREA.bbox, "test/1")
+    from geoproduct.providers import overture_io
+
+    class Names(dict):
+        def __iter__(self):
+            if failure == "duplicate":
+                return iter([files[0]] * 2)
+            return super().__iter__()
+
+    def listed(db, agent, key, budget):
+        calls.append(key)
+        return nullcontext(
+            Names() if failure == "missing" else Names({file: file for file in files})
+        )
+
+    monkeypatch.setattr(overture_io, "partitions", listed)
+    scan = overture._scan([pattern], AREA.bbox, "test/1", False, overture.Budget(100))
     if failure:
         with pytest.raises(ValueError, match=r"partition|metadata"):
             list(scan)

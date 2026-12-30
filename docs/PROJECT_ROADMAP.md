@@ -102,6 +102,9 @@ AI output is evidence requiring verification, not ground truth.
 
 ## Phase 9 — Professional cartography
 
+The offline MapLibre dataset preview supports record review. Professional
+layout, labeling and print evaluation remain separate milestones.
+
 **Not started** as the intended rendering product. Depends on validated, provenance-bearing data
 from Phases 3–5. Completion requires interactive maps, styles, labels, legends, layouts, print
 exports and a separately evaluated MapLibre integration, with deterministic visual and attribution

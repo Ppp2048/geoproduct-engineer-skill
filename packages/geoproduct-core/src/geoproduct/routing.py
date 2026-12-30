@@ -36,6 +36,7 @@ INTENTS = (
     "buffer",
     "travel",
     "raster",
+    "preview",
     "recurring",
     "research",
     "project",
@@ -79,6 +80,7 @@ def route(
         ("project", r"\b(?:create|start|plan|set up) (?:an? |my )?(?:\w+ ){0,3}project\b"),
         ("pdf", r"\b(?:extract|verify|check|read|fetch|quote)\b.*\bpdfs?\b"),
         ("raster", r"\b(raster|stac|cog|zonal stat(?:s|istics)|sample elevation)\b"),
+        ("preview", r"\b(map preview|preview (?:a |the )?map|interactive map)\b"),
         ("overture", r"\boverture\b"),
         ("research", r"\b(research|nationwide|national inventory|cross-check)\b"),
         ("recurring", r"\b(repeat|recurring|daily|weekly|monthly|pipeline|scheduled)\b"),
@@ -201,6 +203,10 @@ def route(
             for k in ("URL", "ASSET_ROOT", "COLLECTION", "LICENCE", "ATTRIBUTION")
         ):
             missing.append("Confirm approved STAC settings on the execution host.")
+    elif kind == "preview":
+        needed = ["input", "crs"]
+        components = ["pipeline"]
+        reason = "Use export.map_preview for a local HTML review. Keep external tiles off."
     elif kind == "travel":
         contour = "isochrone" in task
         needed = [

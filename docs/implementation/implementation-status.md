@@ -410,3 +410,13 @@ See [setup](../onboarding.md#raster-enrichment) and [limits](../architecture.md#
 Live catalogue and storage interoperability, resource use on production imagery
 and real-world spatial accuracy are unverified. No cloud masking, calibration,
 mosaics, multi-date analysis, spectral indices or raster export. Phase 7 remains open.
+
+## Task 6 - Map review (Phase 9 precursor)
+
+`export.map_preview` produces a standalone HTML review map. The checkout demo
+can retain it. Confidence and building-match views, source and evidence
+inspection and optional raster tiles have been exercised in headless Chrome
+with a synthetic dataset and intercepted tile requests. Tests cover publication,
+untrusted text, missing coordinates, refused geometry, credits and script hashes.
+See [setup](../onboarding.md#map-preview). Live tile availability, other browsers,
+print layout and professional cartography remain unverified.

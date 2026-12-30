@@ -9,7 +9,7 @@
 <br>
 ![MCP server: 29 tools](https://img.shields.io/badge/MCP%20server-29%20tools-58a6ff)
 ![Agent Skill: 11 workflows](https://img.shields.io/badge/Agent%20Skill-11%20workflows-a371f7)
-![Pipeline engine: 27 stages](https://img.shields.io/badge/pipeline%20engine-27%20stages-3fb950)
+![Pipeline engine: 28 stages](https://img.shields.io/badge/pipeline%20engine-28%20stages-3fb950)
 [![M8ven Score](https://m8ven.ai/badge/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?v=80fe2b1aa4bf876cf47e198d0dab6bc8)](https://m8ven.ai/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?s=readme)
 
 **[Quick start](#quick-start)** · **[Install](#installation)** · **[Examples](#example-workflows)** · **[Pipelines](#how-the-pipeline-engine-works)** · **[Data licences](#providers-and-data-licences)** · **[Limitations](#limitations)** · **[Docs](#documentation)**
@@ -123,6 +123,10 @@ The pipeline runs against **Sample Town**, a synthetic town built into the offli
 4. scores confidence;
 5. validates and gates the result;
 6. writes a quality report and a GeoJSON export.
+
+For an [offline review map](docs/onboarding.md#map-preview), run
+`uv run python tools/start.py demo --map-preview sample.html` in the checkout.
+Open the new file to inspect confidence, building matches and supporting evidence.
 
 The output is in `.geoproduct/runs/<run_id>/stages/`, with one folder per stage. The quality report is in `report/` and the GeoJSON in `geojson/`.
 
@@ -422,7 +426,7 @@ flowchart LR
 - **Provenance.** A run records the spec, library versions, provider endpoints and data timestamps, and each stage's request count and cache hits. With the same provider data, a run gives the same output.
 
 <details>
-<summary><b>The 27 stages a pipeline can use</b></summary>
+<summary><b>The 28 stages a pipeline can use</b></summary>
 <br>
 
 | Step | Stages |
@@ -434,7 +438,7 @@ flowchart LR
 | Travel estimates | `enrich.route`, `spatial.isochrone` |
 | Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` |
 | Check | `quality.confidence`, `validate.dataset`, `quality.gate`, `report.quality` |
-| Export | `export.geojson`, `export.csv` |
+| Export | `export.geojson`, `export.csv`, `export.map_preview` |
 
 `uv run geoproduct stages` lists them, and `uv run geoproduct stage <name>` describes one with its options.
 
@@ -479,7 +483,7 @@ require Valhalla. No public endpoint, live traffic guarantee or routing graph sh
 - **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Live S3 performance and release-specific rights remain unverified.
 - **Raster.** One pinned COG band per stage. Synthetic offline tests only. No mosaics, signed URLs or automatic scale conversion.
 - **Providers.** Commercial providers and third-party provider plug-in loading remain open.
-- **Exports.** GeoJSON and CSV only.
+- **Exports.** GeoJSON and CSV for data. The standalone HTML review map needs JavaScript and WebGL for full interaction.
 - **Research.** [Optional PDF extraction](docs/onboarding.md#pdf-evidence) checks quotes on individual pages and flags simple table candidates. No OCR. Scans without text stay `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
 - **Single user.** The HTTP transport has no authentication, so it serves only loopback addresses. One workspace belongs to one user. The guard against running a run twice works within one process only.
 - **Scale.** Datasets are held in memory, and a stage may output at most 100,000 records by default. That suits datasets of thousands to tens of thousands of records.

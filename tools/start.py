@@ -128,7 +128,7 @@ def main() -> int:
     validate.add_argument("path", type=Path, nargs="?")
     validate.add_argument("--provider", choices=["overture"])
     validate.add_argument("--crs", choices=["EPSG:4326", "EPSG:3857"])
-    sub.add_parser("demo")
+    sub.add_parser("demo").add_argument("--map-preview", type=Path, metavar="NEW.html")
     args = parser.parse_args()
     result: dict[str, Any]
     if args.action == "doctor":
@@ -216,9 +216,21 @@ def main() -> int:
         from geoproduct.workspace import Workspace
 
         with tempfile.TemporaryDirectory() as folder:
-            record = Runner(Workspace(Path(folder))).run(
-                load_spec_file(ROOT / "examples/pipelines/hospitals.yaml")
-            )
+            from geoproduct.schemas import StageSpec
+
+            spec = load_spec_file(ROOT / "examples/pipelines/hospitals.yaml")
+            if args.map_preview:
+                if args.map_preview.suffix.lower() != ".html":
+                    raise ValueError("Choose a new .html file")
+                spec.stages.append(
+                    StageSpec(
+                        id="preview",
+                        uses="export.map_preview",
+                        input="scored",
+                        with_={"title": "Sample Town | Synthetic health facilities"},
+                    )
+                )
+            record = Runner(Workspace(Path(folder))).run(spec)
             if record.status != RunStatus.succeeded:
                 raise ValueError("Fixture pipeline failed")
             output = Path(folder) / "runs" / record.run_id / "stages" / "geojson"
@@ -234,6 +246,12 @@ def main() -> int:
                 "synthetic": True,
                 "retained": False,
             }
+            if args.map_preview:
+                preview = output.parent / "preview" / "preview.html"
+                html = preview.read_bytes()
+                with args.map_preview.open("xb") as target:
+                    target.write(html)
+                result.update(map_preview=str(args.map_preview), retained=True)
     print(json.dumps(result, ensure_ascii=False))
     return int(result.get("qa", {}).get("status") == "rejected")
 

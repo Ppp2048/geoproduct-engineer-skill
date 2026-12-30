@@ -35,6 +35,9 @@ usage first. It stores the normalized provider response with the v3 artifact,
 selects whole features by the project's AOI rules, and uses the same evidence,
 QA, operation locks and journaled publication as existing connectors. Replay
 requires neither current operator settings nor an available public release.
+The offline variant verifies a private copy against a project snapshot digest
+inside the scan worker. Both variants can replay an explicit contributor update
+window from captured metadata. This is independent of source coverage dates.
 
 The project acquisition APIs include a built-in `local-geojson/1` connector for user-provided,
 snapshot-pinned project files. The source registry supplies declared terms, coverage, CRS,

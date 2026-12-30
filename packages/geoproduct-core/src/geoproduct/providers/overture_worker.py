@@ -20,6 +20,8 @@ class Scan(Contract):
     indexed: bool
     max_download_bytes: int
     max_result_bytes: int
+    mirror_project: str | None = None
+    mirror_sha256: str | None = None
 
 
 def remaining(deadline: float) -> float:
@@ -73,6 +75,22 @@ def main(root: Path) -> None:
 
     scan = Scan.model_validate_json((root / "request").read_bytes())
     try:
+        if scan.mirror_project is not None:
+            from geoproduct.overture_mirror import mirror_digest
+
+            if scan.agent is not None or scan.indexed or scan.paths or not scan.query.release:
+                raise GeoProductError(ErrorCode.invalid_input, "Invalid offline scan.")
+            try:
+                digest, paths = mirror_digest(
+                    Path(scan.mirror_project), scan.query.release, scan.theme, destination=root
+                )
+            except (OSError, ValueError) as exc:
+                raise GeoProductError(ErrorCode.invalid_input, "Missing or unsafe mirror.") from exc
+            if digest != scan.mirror_sha256 or any(ch in str(root) for ch in "*?[]"):
+                raise GeoProductError(
+                    ErrorCode.invalid_input, "Unverified mirror or unsafe staging path."
+                )
+            scan.paths = paths
         body = collect_bytes(scan)
     except GeoProductError as exc:
         (root / "error").write_text(f"{exc.code.value}\n{exc}", encoding="utf8")

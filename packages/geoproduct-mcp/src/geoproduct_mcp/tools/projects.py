@@ -246,7 +246,7 @@ def register_projects(server: MCPServer, state: ServerState, selected: Sequence[
                     )
             stop_if_cancelled(job)
             try:
-                if network:
+                if network or request.connector_id == "overture-mirror":
                     artifact = acquisition.acquire_source(
                         path, request, usage, cancelled=job.cancel.is_set, operator_env=state.env
                     )

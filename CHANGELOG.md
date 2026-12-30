@@ -4,6 +4,9 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Add pinned offline Overture project mirrors and optional UTC source update
+  windows. Preserve acquisition evidence when callers reuse request objects.
+
 - Add policy-aware public Overture project acquisition with explicit network
   approval, replayable record capture and whole-feature AOI selection.
 

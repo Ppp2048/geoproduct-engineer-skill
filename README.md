@@ -480,7 +480,7 @@ require Valhalla. No public endpoint, live traffic guarantee or routing graph sh
   - Live Nominatim has been tested against the public service.
   - Live Overpass has been tested only against service-shaped mock responses; the opt-in live tests have not yet reached the public service.
   - Public instances are rate-limited and can be slow or unavailable.
-- **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Live S3 performance and release-specific rights remain unverified.
+- **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Try the [offline demo](docs/configuration.md#overture-maps) or follow the [project guide](docs/configuration.md#project-acquisition-with-overture) for public scans, pinned local files and UTC update filters. Check rights for each release. Live requests may time out.
 - **Raster.** One pinned COG band per stage. Synthetic offline tests only. No mosaics, signed URLs or automatic scale conversion.
 - **Providers.** Commercial providers and third-party provider plug-in loading remain open.
 - **[Compare runs](docs/onboarding.md#compare-dataset-runs).** Track stable IDs, point displacement, field edits and building matches. Missing records may reflect coverage changes.

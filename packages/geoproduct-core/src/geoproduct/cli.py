@@ -146,6 +146,10 @@ def build_parser() -> argparse.ArgumentParser:
     artifact = commands.add_parser("artifact", help="inspect an acquired project artifact")
     artifact.add_argument("project_id")
     artifact.add_argument("artifact_id")
+    mirror = commands.add_parser("overture-digest", help="Hash the local project Overture mirror")
+    mirror.add_argument("project_id")
+    mirror.add_argument("release")
+    mirror.add_argument("theme", choices=["places", "buildings", "transportation", "divisions"])
     commands.add_parser("connectors", help="list built-in acquisition connector capabilities")
     acquire = commands.add_parser("acquire", help="acquire a registered project source")
     acquire.add_argument("project_id")
@@ -237,6 +241,14 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 def _dispatch(args: argparse.Namespace) -> int:
     workspace = make_workspace(args)
+    if args.command == "overture-digest":
+        from geoproduct.overture_mirror import mirror_digest
+
+        folder = workspace.path("projects", args.project_id)
+        if open_project(folder).project_id != args.project_id:
+            raise ValueError("Project mismatch")
+        digest, _ = mirror_digest(folder, args.release, args.theme)
+        return _emit({"mirror_sha256": digest})
     if args.command == "connectors":
         return _emit([item.model_dump(mode="json") for item in available_connectors()])
     if args.command == "acquire":

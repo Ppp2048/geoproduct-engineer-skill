@@ -27,8 +27,12 @@ refusals, truncation, retry, cancellation, CLI consent and capture tampering.
 
 On Windows, the separate live Monaco project test for release `2026-12-16.0`
 reopened 11/11 places, 1/7 buildings and 8/22 transportation segments under
-whole-feature selection. Live divisions were tested only in the pipeline.
-Project mirrors, temporal filters and partial geometry clipping remain unsupported.
+whole-feature selection. A separate live run reopened
+5/10 division areas around Monaco-Ville and 10/11 places with a contributor
+update on 2026-12-07 UTC. A previous probe timed out at 60 seconds. Results
+depend on the release and connection. Offline fixture tests exercise pinned
+project mirrors, tampering and replay. Mirrors require operator-supplied files.
+Clipping and real-world feature validity queries remain unsupported.
 No claim of legal clearance, completeness or a hard deadline for filesystem
 publication is made.
 

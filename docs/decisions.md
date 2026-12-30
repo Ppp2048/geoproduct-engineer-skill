@@ -1,5 +1,13 @@
 # Status and decisions
 
+## Project mirrors and time
+
+Use a separate offline connector so network permission is never inferred from
+a missing local file. Bind sorted filenames, sizes and SHA-256 values to a
+snapshot and query only staged bytes. Assume a trusted local workspace owner.
+Use explicit UTC contributor update days for selection. Never infer validity
+from release dates. Keep unfiltered captures for reproducible selection and QA.
+
 ## Project Overture capture
 
 Use the existing release-pinned provider's record query for all four themes.

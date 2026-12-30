@@ -59,7 +59,7 @@ class ExecutionRequest(Contract):
     source_id: ShortText
     snapshot_digest: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
     connector_id: Literal[
-        "offline-fixture", "local-geojson", "usgs-earthquake-feed", "overture"
+        "offline-fixture", "local-geojson", "usgs-earthquake-feed", "overture", "overture-mirror"
     ] = "offline-fixture"
     connector_version: Literal["1"] = "1"
     output_format: Literal["geojson"] = "geojson"

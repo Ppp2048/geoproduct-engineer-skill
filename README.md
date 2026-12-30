@@ -2,81 +2,72 @@
 
 <img src="docs/assets/banner.svg" width="100%" alt="GeoProduct Engineer: an open-source toolkit for AI agents to research, build, check and deliver geographic datasets in which every location and value carries its evidence.">
 
-[![CI](https://github.com/Ppp2048/geoproduct-engineer-skill/actions/workflows/ci.yml/badge.svg)](https://github.com/Ppp2048/geoproduct-engineer-skill/actions/workflows/ci.yml)
+**Build geographic datasets you can explain.**
+<br>
+Trace a location to its source, see why a building matched and review uncertain records before export.
+
 [![Licence: Apache-2.0](https://img.shields.io/badge/licence-Apache--2.0-2f81f7)](LICENSE)
 ![Python 3.12 to 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-3776AB?logo=python&logoColor=white)
 ![Status: pre-release](https://img.shields.io/badge/status-pre--release-d29922)
-<br>
-![MCP server: 29 tools](https://img.shields.io/badge/MCP%20server-29%20tools-58a6ff)
-![Agent Skill: 11 workflows](https://img.shields.io/badge/Agent%20Skill-11%20workflows-a371f7)
-![Pipeline engine: 31 stages](https://img.shields.io/badge/pipeline%20engine-31%20stages-3fb950)
-[![M8ven Score](https://m8ven.ai/badge/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?v=80fe2b1aa4bf876cf47e198d0dab6bc8)](https://m8ven.ai/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?s=readme)
 
-**[Quick start](#quick-start)** · **[Install](#installation)** · **[Examples](#example-workflows)** · **[Pipelines](#how-the-pipeline-engine-works)** · **[Data licences](#providers-and-data-licences)** · **[Limitations](#limitations)** · **[Docs](#documentation)**
+[**Quick start**](#quick-start) · [**Capabilities**](#what-it-can-do) · [**Agent setup**](#installation) · [**Examples**](#example-workflows) · [**Data rights**](#providers-and-data-licences) · [**Docs**](#documentation)
 
 </div>
 
-## Try the preview
+## Quick start
 
-This testing branch includes the local planner, scoped MCP tools and lazy provider
-loading. You only need Git and [uv](https://docs.astral.sh/uv/) for this demo.
-Run these commands in a new directory. The first run may download Python and
-locked packages. The hospital example uses synthetic data and no provider account.
+### Ask your AI assistant
 
-```sh
-git clone --single-branch --branch platform/18-friend-preview https://github.com/Ppp2048/geoproduct-engineer-skill.git geoproduct-preview
-cd geoproduct-preview
-uv run --locked --no-dev --package geoproduct-core python tools/start.py demo
+Paste this into a coding assistant that can read GitHub and run local commands. Replace the example request with your own.
+
+```text
+Use https://github.com/Ppp2048/geoproduct-engineer-skill
+to check my clinic GeoJSON for invalid coordinates and possible duplicates.
+Keep the original file intact. Give me a list of records to review and explain why.
+
+Read the Agent Skill and use only the tools this task needs. Ask before installing
+packages, changing settings or sending data externally. Verify the result and
+tell me what you could not confirm.
 ```
 
-Look for `"status": "succeeded"` and `"features": 5`. The demo checks its temporary
-export and prints a checksum. To try your own data, follow the
-[local file check](docs/onboarding.md#choose-only-what-you-need). Use the
-[host guide](docs/onboarding.md#compatibility-evidence) before enabling a server.
+[Choose a client and check compatibility](docs/onboarding.md#compatibility-evidence) · [Check a local file](docs/onboarding.md#choose-only-what-you-need) · [Read the skill](skills/geoproduct-engineer/SKILL.md)
 
-## Start with your geographic question
+### Run the offline example
 
-> Use https://github.com/Ppp2048/geoproduct-engineer-skill/tree/platform/18-friend-preview to accomplish [my geographic objective]. Read the skill, inspect my environment and choose the smallest suitable workflow. Ask before installing, changing configuration or sending data externally. Execute and verify the result, cite the evidence and explain what remains uncertain.
+With Git and [uv](https://docs.astral.sh/uv/), run the following in a new directory.
+The first setup can download Python and packages. The hospital example uses synthetic
+data and needs no API key, AI model or live geographic service.
 
-[Setup by client, offline demo and compatibility](docs/onboarding.md). A chat that cannot read repositories or run tools can still explain the method if you supply the skill.
+```sh
+git clone https://github.com/Ppp2048/geoproduct-engineer-skill.git
+cd geoproduct-engineer-skill
+uv run --locked geoproduct run examples/pipelines/hospitals.yaml
+```
 
-GeoProduct Engineer helps AI agents research, build, check and deliver geographic datasets in which every location and attribute can be traced to its evidence. It has three parts that work together or alone:
+<p align="center">
+  <img src="docs/assets/quickstart.svg" width="100%" alt="Terminal: uv run geoproduct run examples/pipelines/hospitals.yaml. The run succeeds through ten stages: facilities, tidy, merged, buildings, matched, scored, validation, report, gate and geojson. The quality report's first line reads: Score 0.95.">
+  <br>
+  <sub>A replay of a real run of this example. Run IDs differ each time.</sub>
+</p>
 
-For project direction and current engineering work, see the [canonical roadmap](docs/PROJECT_ROADMAP.md),
-[architecture](docs/architecture.md), and [implementation status](docs/implementation/implementation-status.md).
+**Check the result.** Open the run folder printed in the terminal. Under
+`stages/`, look in `geojson/` for five features and `report/` for the quality
+report. The two entries for Sample General Hospital share a website. That
+alone cannot establish that they occupy the same site, so both remain for review.
 
-<table>
-<tr>
-<th width="33%">Agent Skill</th>
-<th width="33%">MCP server</th>
-<th width="33%">Pipeline engine</th>
-</tr>
-<tr>
-<td valign="top">Teaches an agent the method: plan the research, judge sources, match buildings, express uncertainty and report.<br><br><code>skills/geoproduct-engineer</code></td>
-<td valign="top">Gives any MCP client the tools to do the work: collect, compute, validate and export.<br><br><code>geoproduct-mcp</code></td>
-<td valign="top">Runs the work as repeatable, resumable stages, from Python or the <code>geoproduct</code> CLI.<br><br><code>geoproduct-core</code></td>
-</tr>
-</table>
+**Prefer a map?** Run the standalone demo from the same checkout and open
+`sample.html` in a browser. It builds its own sample dataset.
 
-> [!NOTE]
-> **Pre-release (`0.1.0.dev0`).** Tested locally on Windows with Python 3.14, and by CI on Python 3.12 to 3.14 on Linux, macOS and Windows; the CI badge shows the latest result. The packages are not on PyPI yet, so run them from a clone. The interfaces may still change before 1.0.
+```sh
+uv run --locked python tools/start.py demo --map-preview sample.html
+```
 
-## The problem
+## Reading the evidence
 
-Ask an agent for "every hospital in this district, with its building" and you usually get a plausible list. Some coordinates are geocoded guesses. Some building links are assumptions, and some attributes come from nowhere in particular. Nothing tells you which is which.
-
-GeoProduct Engineer makes that difference explicit and checkable:
-
-| | A plain list | With GeoProduct Engineer |
-|---|---|---|
-| **Values** | Stated as facts | Each is a sourced fact, an estimate or an inference, with the source that supports it |
-| **Locations** | A pair of numbers | Each says how it was obtained (address point, building footprint, centroid, approximate) and how precise it is |
-| **Building links** | Assumed | `exact`, `probable`, `ambiguous`, `approximate_point` or `none`, with the reasons and candidates |
-| **Disagreeing sources** | One value wins, silently | Both values kept side by side as a conflict |
-| **Records it cannot resolve** | Filled in | Marked unresolved, with the reason |
-| **Quality** | Unknown | A report with a score, check results, findings, and the licences and attribution the data inherits |
-
-Nothing in the toolkit invents coordinates, sources, building links or missing values. What it cannot establish, it leaves open and says why.
+A clinic can have a verified address and an uncertain building match. Inspect the
+candidate footprints, supporting evidence and match reasons before publishing.
+In Sample Town, two matches are exact, one is probable, one is ambiguous and
+one has no candidate.
 
 <p align="center">
   <img src="docs/assets/match-statuses.svg" width="100%" alt="The five building match statuses. exact: a footprint contains the point and a name, address or identifier agrees. probable: likely, but not confirmed. ambiguous: several footprints score alike, so none is chosen. approximate_point: a single footprint nearby, without supporting evidence. none: no candidate within reach.">
@@ -97,38 +88,6 @@ Nothing in the toolkit invents coordinates, sources, building links or missing v
 A record is never attached to the nearest building without evidence. [docs/architecture.md](docs/architecture.md#5-matching-and-resolution-rules) has the full rules.
 
 </details>
-
-## Quick start
-
-You need [uv](https://docs.astral.sh/uv/) and Git. uv installs a suitable Python (3.12 or newer) if you don't have one. No account or key is needed, and the example pipeline runs offline.
-
-```bash
-git clone https://github.com/Ppp2048/geoproduct-engineer-skill.git
-cd geoproduct-engineer-skill
-uv sync
-uv run geoproduct run examples/pipelines/hospitals.yaml
-```
-
-<p align="center">
-  <img src="docs/assets/quickstart.svg" width="100%" alt="Terminal: uv run geoproduct run examples/pipelines/hospitals.yaml. The run succeeds through ten stages: facilities, tidy, merged, buildings, matched, scored, validation, report, gate and geojson. The quality report's first line reads: Score 0.95.">
-  <br>
-  <sub>A replay of a real run of this example. Run IDs differ each time.</sub>
-</p>
-
-The pipeline runs against **Sample Town**, a synthetic town built into the offline `fixture` provider. It is not a real place, and every result says so. The run:
-
-1. collects hospitals and clinics;
-2. keeps the two records named Sample General Hospital apart: they share only a website, which does not identify a site, so it links them as one organisation and marks each as a possible duplicate for review;
-3. matches building footprints: two exact (both hospital records), one probable, one ambiguous, one with none;
-4. scores confidence;
-5. validates and gates the result;
-6. writes a quality report and a GeoJSON export.
-
-For an [offline review map](docs/onboarding.md#map-preview), run
-`uv run python tools/start.py demo --map-preview sample.html` in the checkout.
-Open the new file to inspect confidence, building matches and supporting evidence.
-
-The output is in `.geoproduct/runs/<run_id>/stages/`, with one folder per stage. The quality report is in `report/` and the GeoJSON in `geojson/`.
 
 <details>
 <summary><b>See one record from the export</b> (abridged)</summary>
@@ -199,7 +158,9 @@ flowchart LR
   M --> C["Core library<br>geoproduct-core"]
   CLI["geoproduct CLI / Python"] --> C
   C --> E["Pipeline engine"]
-  C --> P["Providers<br>fixture · Nominatim · Overpass · files"]
+  C --> P["Providers<br>Files · fixtures · OSM · Overture"]
+  C --> J["Project acquisition<br>Policy · source snapshots · QA"]
+  J --> D[("Validated project artifacts")]
   E --> R[("Workspace<br>sources · datasets · runs · cache")]
 ```
 
@@ -222,7 +183,9 @@ Keeping them apart means each can be installed, versioned and replaced on its ow
 
 ## What it can do
 
-| | |
+**11 workflows** in the Agent Skill · **29 tools** in the MCP server · **31 stages** in the pipeline engine
+
+| Task | How it works |
 |---|---|
 | **Sources** | Register the sources the agent found, with ratings and a computed reliability score. Fetch them within limits: public addresses only, `robots.txt`, size and time caps. Keep their text so evidence excerpts can be checked. |
 | **Collection** | Geocode and reverse geocode. Query OpenStreetMap features with structured tag filters (no raw Overpass QL) and building footprints. Import CSV, GeoJSON or JSON files. |
@@ -231,7 +194,12 @@ Keeping them apart means each can be installed, versioned and replaced on its ow
 | **Building matching** | By containment and proximity, with name and address agreement. Every match states its status, method, score, reasons and candidates. |
 | **Enrichment** | Count nearby features, find the polygons a record falls in, measure area, length and perimeter. |
 | **Quality** | Per-record confidence with reasons. Dataset validation: coordinates, CRS, geometry, duplicates, area, outliers, evidence, conflicts and spatial rules. Quality gates. A Markdown and JSON quality report. |
-| **Export** | RFC 7946 GeoJSON and UTF-8 CSV, with a manifest that holds counts, bounds, licences and file hashes. A GeoJSON export reloads without loss. |
+| [**Project intake**](docs/onboarding.md#project-intake) | Describe the project, answer focused questions and save a versioned specification. Associate a source snapshot before acquisition. |
+| [**Project acquisition**](docs/configuration.md#project-acquisition-with-overture) | Validate permitted sources and retain QA and provenance. Use a pinned Overture release or verified local mirror. Optional UTC filters select contributor updates. |
+| [**PDF evidence**](docs/onboarding.md#pdf-evidence) | Check quotes against text on individual pages and flag candidate tables. Scanned images require separate OCR. |
+| **Spatial analysis** | Build [road buffers](docs/onboarding.md#road-buffers), estimate [travel times](docs/onboarding.md#travel-estimates) or sample a [raster band](docs/onboarding.md#raster-enrichment). |
+| [**Change tracking**](docs/onboarding.md#compare-dataset-runs) | Compare stable IDs, point displacement, field edits and building matches. Missing records may reflect changes in coverage. |
+| **Delivery** | Export GeoJSON or CSV, create an [offline review map](docs/onboarding.md#map-preview), or deliver [GeoPackage and GeoParquet](docs/onboarding.md#geopackage-and-geoparquet) with their provenance and manifests. |
 | **Pipelines** | Declarative YAML or JSON specs, checked in one pass. Runs in the background, with progress and cancellation. Checkpoints per stage: a failed or cancelled run resumes where it stopped, even with corrected parameters. |
 
 <details>
@@ -267,7 +235,7 @@ projection, required CRS and seam policy.
 
 ### MCP server
 
-Point your MCP client at the server in your clone. Once the packages are published, `uvx geoproduct-mcp` will replace `uv run --directory …`.
+The CLI runs independently. For direct tool access from an assistant, point your MCP client at the server in your clone.
 
 <details open>
 <summary><b>Claude Desktop, Cursor and other clients with an <code>mcpServers</code> block</b></summary>
@@ -312,7 +280,7 @@ The skill is self-contained, and its two helper scripts need only the Python sta
 
 ### Configuration
 
-Everything is set through environment variables, and none of them holds a secret:
+Common workspace and provider settings are listed below. Keep personal contact details out of shared configuration.
 
 | Variable | Purpose |
 |---|---|
@@ -483,7 +451,6 @@ require Valhalla. No public endpoint, live traffic guarantee or routing graph sh
 - **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Try the [offline demo](docs/configuration.md#overture-maps) or follow the [project guide](docs/configuration.md#project-acquisition-with-overture) for public scans, pinned local files and UTC update filters. Check rights for each release. Live requests may time out.
 - **Raster.** One pinned COG band per stage. Synthetic offline tests only. No mosaics, signed URLs or automatic scale conversion.
 - **Providers.** Commercial providers and third-party provider plug-in loading remain open.
-- **[Compare runs](docs/onboarding.md#compare-dataset-runs).** Track stable IDs, point displacement, field edits and building matches. Missing records may reflect coverage changes.
 - **Exports.** GeoJSON and CSV, plus pipeline GeoPackage and GeoParquet (optional `uv sync --locked --all-packages --extra parquet`). Deliver the latter two with their accompanying provenance and manifest files. See [vector export](docs/architecture.md#vector-export). The standalone HTML review map needs JavaScript and WebGL for full interaction.
 - **Research.** [Optional PDF extraction](docs/onboarding.md#pdf-evidence) checks quotes on individual pages and flags simple table candidates. No OCR. Scans without text stay `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
 - **Single user.** The HTTP transport has no authentication, so it serves only loopback addresses. One workspace belongs to one user. The guard against running a run twice works within one process only.
@@ -494,6 +461,8 @@ require Valhalla. No public endpoint, live traffic guarantee or routing graph sh
 
 | Document | Contents |
 |---|---|
+| [Onboarding](docs/onboarding.md) | Client setup, optional packages and hands-on examples |
+| [Roadmap](docs/PROJECT_ROADMAP.md) · [Implementation status](docs/implementation/implementation-status.md) | Planned work, verified capabilities and remaining gaps |
 | [docs/architecture.md](docs/architecture.md) | Components, data contracts, engine, matching rules, providers, MCP server, security, testing |
 | [docs/configuration.md](docs/configuration.md) | Running the server, environment variables, client setup, skill installation |
 | [docs/decisions.md](docs/decisions.md) | Build stages and the decisions taken, with reasons |

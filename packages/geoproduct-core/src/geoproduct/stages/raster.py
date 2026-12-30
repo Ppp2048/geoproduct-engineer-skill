@@ -12,6 +12,7 @@ from geoproduct.errors import GeoProductError
 from geoproduct.providers.base import Capability
 from geoproduct.providers.stac_settings import RasterQuery
 from geoproduct.schemas import AttributeValue, Basis, ErrorCode, Evidence, ProviderUse, Source
+from geoproduct.stages._common import provenance_index
 from geoproduct.stages.geoprocess import Spatial, _inputs
 
 
@@ -43,6 +44,7 @@ def _origins(ctx: StageContext, data: RecordSet, q: RasterQuery, key: str) -> li
 
 def _enrich(ctx: StageContext, data: RecordSet, q: RasterQuery, key: str) -> StageResult:
     shapes = _origins(ctx, data, q, key)
+    sources, evidence = provenance_index(data)
     provider = ctx.providers.require(q.provider, Capability.raster)
     from geoproduct.providers.cog import windows
     from geoproduct.providers.stac import Pages, StacProvider
@@ -84,8 +86,6 @@ def _enrich(ctx: StageContext, data: RecordSet, q: RasterQuery, key: str) -> Sta
         attribution=info.attribution,
         retrieved_at=asset.retrieved,
     )
-    evidence = {e.id: e for e in data.evidence}
-    sources = {s.id: s for s in data.sources}
     if sources.setdefault(source.id, source) != source:
         raise GeoProductError(ErrorCode.invalid_input, "Conflicting STAC source identity.")
     records = []
@@ -136,6 +136,7 @@ def _enrich(ctx: StageContext, data: RecordSet, q: RasterQuery, key: str) -> Sta
 
 
 @stage(
+    version="2",
     name="enrich.raster_sample",
     params=RasterQuery,
     input=DataKind.records,
@@ -148,6 +149,7 @@ def raster_sample(ctx: StageContext, data: RecordSet, params: RasterQuery) -> St
 
 
 @stage(
+    version="2",
     name="enrich.zonal_stats",
     params=RasterQuery,
     input=DataKind.records,

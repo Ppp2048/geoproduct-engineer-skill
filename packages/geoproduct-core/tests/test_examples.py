@@ -207,3 +207,80 @@ def test_road_coverage_export(cli: Cli) -> None:
     assert location["evidence_ids"] == [evidence["id"]]
     assert evidence["source_id"] == collection["sources"][0]["id"]
     assert json.loads(evidence["note"])["parameters"]["distance_m"] == 100
+
+
+def test_refresh_review_and_delivery(cli: Cli, tmp_path: Path) -> None:
+    """One offline workflow links a change report, metric geometry, map and GIS handoff."""
+    import hashlib
+    import sqlite3
+    from contextlib import closing
+
+    spec = tmp_path / "refresh.yaml"
+    spec.write_text(
+        """apiVersion: geoproduct/v1
+kind: Pipeline
+name: refresh
+stages:
+  - id: previous
+    uses: collect.records
+    with:
+      records:
+        - {id: site, geometry: {type: Point, coordinates: [1, 2]}}
+  - id: latest
+    uses: collect.records
+    with:
+      sources:
+        - {id: src, type: user_file, title: List, url_or_ref: fixture, attribution: Example}
+      evidence:
+        - {id: ev, source_id: src, supports: [geometry]}
+      records:
+        - id: site
+          geometry: {type: Point, coordinates: [1.001, 2]}
+          location: {evidence_ids: [ev]}
+  - id: changes
+    uses: report.diff
+    input: latest
+    with: {baseline: {stage: previous}}
+  - id: rings
+    uses: spatial.buffer
+    input: latest
+    with: {crs: 'EPSG:4326', distance_m: 100}
+  - id: review
+    uses: export.map_preview
+    input: rings
+  - id: delivery
+    uses: export.geopackage
+    input: rings
+""",
+        encoding="utf8",
+    )
+    code, run = cli("run", str(spec))
+    assert code == 0, run
+    change = geojson(cli.stage_dir(run, "changes") / "changes.json")
+    assert change["counts"]["moved"] == 1
+    assert 110 < change["changed"][0]["moved"]["distance_m"] < 112
+    folder = cli.stage_dir(run, "delivery")
+    bundle = folder / "delivery.gpkg"
+    manifest = geojson(folder / "delivery.gpkg.manifest.json")
+    for f in manifest["files"]:
+        assert hashlib.sha256((folder / f["path"]).read_bytes()).hexdigest() == f["sha256"]
+    with closing(sqlite3.connect(bundle)) as db:
+        (raw,) = db.execute("select record_json from records").fetchone()
+    record = json.loads(raw)
+    assert record["location"]["basis"] == "estimate"
+    lineage = record["attributes"]["geometry_derivation"]["value"]
+    assert lineage["input_evidence_ids"] == ["ev"]
+    assert lineage["input_ids"] == ["site"]
+    (citation,) = record["location"]["evidence_ids"]
+    provenance = geojson(folder / "delivery.gpkg.provenance.json")
+    assert {e["id"] for e in provenance["evidence"]} == {"ev", citation}
+    page = (cli.stage_dir(run, "review") / "review.html").read_text(encoding="utf8")
+    payload = json.loads(
+        page.split('<script id="dataset" type="application/json">')[1].split("</script>")[0]
+    )
+    assert payload["rows"][0]["geometry"]["type"] == "Polygon"
+    assert citation in payload["rows"][0]["refs"]
+    assert payload["rows"][0]["inputRefs"] == ["ev"]
+    assert {e["id"] for e in payload["evidence"]} == {citation, "ev"}
+    assert any(s["attribution"] == "Example" for s in payload["sources"])
+    assert payload["tiles"] is None

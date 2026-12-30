@@ -17,7 +17,7 @@ from geoproduct.engine.stage import StageContext, StageResult, stage
 from geoproduct.errors import GeoProductError
 from geoproduct.geo.shapes import from_shape, to_shape
 from geoproduct.schemas import DatasetManifest, ErrorCode
-from geoproduct.stages._common import licence_notices
+from geoproduct.stages._common import licence_notices, provenance_index
 from geoproduct.stages.output import (
     OutputParams,
     _bbox,
@@ -154,6 +154,9 @@ def _export(
     fmt: Literal["geopackage", "geoparquet"],
 ) -> StageResult:
     ctx.check()
+    if len({r.id for r in data.records}) != len(data.records):
+        raise GeoProductError(ErrorCode.invalid_input, "Duplicate record id in export.")
+    provenance_index(data)
     _validate_export_geometries(data)
     suffix = ".gpkg" if fmt == "geopackage" else ".parquet"
     name = _stem(ctx, params, suffix)
@@ -216,6 +219,7 @@ def _export(
 
 
 @stage(
+    version="2",
     name="export.geopackage",
     params=OutputParams,
     input=DataKind.records,
@@ -228,6 +232,7 @@ def export_geopackage(ctx: StageContext, data: RecordSet, params: OutputParams) 
 
 
 @stage(
+    version="2",
     name="export.geoparquet",
     params=OutputParams,
     input=DataKind.records,

@@ -593,6 +593,10 @@ class _RunContext:
         return self._planned.id
 
     @property
+    def input_stage_id(self) -> str | None:
+        return self._planned.input
+
+    @property
     def workspace(self) -> Workspace:
         return self._execution.runner.workspace
 

@@ -22,7 +22,7 @@ from geoproduct.schemas import (
     Record,
 )
 from geoproduct.schemas.geometry import Point
-from geoproduct.stages._common import provider_source, provider_use
+from geoproduct.stages._common import provenance_index, provider_source, provider_use
 
 
 class Travel(Contract):
@@ -74,6 +74,7 @@ def _travel(ctx: StageContext, data: RecordSet, p: Route | Contour) -> StageResu
         origins.append((float(geom.coordinates[0]), float(geom.coordinates[1])))
     op = Capability.route if isinstance(p, Route) else Capability.isochrone
     method = "enrich.route" if isinstance(p, Route) else "spatial.isochrone"
+    sources, evidence = provenance_index(data)
     provider = ctx.providers.require(p.provider, op)
     from geoproduct.providers.routing import RoutingProvider
 
@@ -81,8 +82,6 @@ def _travel(ctx: StageContext, data: RecordSet, p: Route | Contour) -> StageResu
         raise GeoProductError(ErrorCode.invalid_input, "Expected built-in routing provider.")
     provider.verify(p.engine, p.profile, p.data_version, op)
     info = provider.info
-    sources = {s.id: s for s in data.sources}
-    evidence = {e.id: e for e in data.evidence}
     records = []
     results = []
     for i, (record, origin) in enumerate(zip(data.records, origins, strict=True)):
@@ -162,6 +161,7 @@ def _travel(ctx: StageContext, data: RecordSet, p: Route | Contour) -> StageResu
 
 
 @stage(
+    version="2",
     name="enrich.route",
     params=Route,
     input=DataKind.records,
@@ -174,6 +174,7 @@ def enrich_route(ctx: StageContext, data: RecordSet, params: Route) -> StageResu
 
 
 @stage(
+    version="2",
     name="spatial.isochrone",
     params=Contour,
     input=DataKind.records,

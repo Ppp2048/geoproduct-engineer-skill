@@ -131,6 +131,25 @@ async def workflow(state: ServerState) -> None:
             error=True,
         )
         assert "policy_rejected" in str(denied)
+        # Registration records uncertainty. Only policy can authorize acquisition.
+        unknown = source | {"source_id": "unclear", "licence": {}}
+        await invoke(client, "register_project_source", source=unknown)
+        unclear = await invoke(client, "associate_source", project_id=pid, source_id="unclear")
+        denied = await invoke(
+            client,
+            "acquire_source",
+            request=request
+            | {
+                "request_id": "request_" + uuid4().hex,
+                "source_id": "unclear",
+                "snapshot_digest": unclear["digest"],
+            },
+            usage=usage,
+            confirm=True,
+            allow_network=True,
+            error=True,
+        )
+        assert "policy_rejected" in str(denied)
         network = request | {"connector_id": "usgs-earthquake-feed"}
         denied = await invoke(
             client,

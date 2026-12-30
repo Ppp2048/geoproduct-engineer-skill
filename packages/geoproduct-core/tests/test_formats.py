@@ -188,3 +188,12 @@ def test_batch_boundary(tmp_path: Path) -> None:
         ).fetchall()
         assert [r[0] for r in rows] == [r.id for r in data.records]
         assert sum(wkb is not None for _, wkb in rows) == 1
+
+
+@pytest.mark.parametrize("fmt", ["geopackage", "geoparquet"])
+def test_duplicate_record_id(tmp_path: Path, fmt: str) -> None:
+    data = sample()
+    data.records.append(data.records[0])
+    with pytest.raises(GeoProductError, match="Duplicate record id"):
+        run(tmp_path, fmt, data)
+    assert not list((tmp_path / "out").iterdir())

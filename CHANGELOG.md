@@ -4,6 +4,10 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Reject duplicate provenance IDs in travel, raster, binary export and change
+  stages. Binary exports also reject duplicate record IDs. Change reports
+  identify their inputs and map reviews distinguish input location evidence.
+
 - Added paired skill trials and assertion-level results for synthetic reviews, including Overture, PDF evidence and spatial buffers.
 
 - Added `report.diff` and `geoproduct diff` for stable-ID dataset comparisons.

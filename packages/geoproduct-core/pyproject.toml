@@ -30,6 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+raster = ["rasterio>=1.4.4,<2"]
 overture = [
     "duckdb==2.0.0",
     "duckdb-extension-spatial==2.0.0",

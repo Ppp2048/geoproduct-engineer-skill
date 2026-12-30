@@ -326,3 +326,53 @@ Read `attributes.route.value.distance_m` and `duration_s` on the original
 points. The second stage returns new estimated polygons. Missing routes,
 invalid responses and configuration mismatches fail the stage. Check
 [limits](architecture.md#network-travel) before interpreting results.
+
+## Raster enrichment
+
+Ask for confirmed points or zones, area, observation dates, collection, item,
+asset, band, allowed uses and download budget. Get approval before sending
+the bbox, dates and collection. Never use a credential-bearing href.
+Install only when needed with `uv sync --locked --all-packages --extra raster`.
+Keep the extra enabled when running the CLI, for example
+`uv run --locked --all-packages --extra raster geoproduct --workspace demo run job.yaml`.
+
+Configure the execution host after checking rights and attribution.
+
+- `GEOPRODUCT_STAC_URL` is the approved HTTPS catalogue root, excluding /search.
+- `GEOPRODUCT_STAC_ASSET_ROOT` is the approved HTTPS directory for direct
+  .tif or .tiff links. No redirects, signed query strings or credentials.
+- `GEOPRODUCT_STAC_COLLECTION`, `GEOPRODUCT_STAC_LICENCE` and
+  `GEOPRODUCT_STAC_ATTRIBUTION` describe the approved collection.
+
+Append a stage like this to a pipeline with a points layer. These synthetic
+identifiers and bounds must be replaced with reviewed values. Quote UTC dates.
+
+```yaml
+- id: elevation
+  uses: enrich.raster_sample
+  input: points
+  with:
+    crs: EPSG:4326
+    bbox: [0, 0, 8, 8]
+    collection: synthetic
+    start: "2025-01-01T00:00:00Z"
+    end: "2025-01-03T00:00:00Z"
+    item: scene
+    asset: dem
+    band: 1
+    resampling: nearest
+    max_bytes: 8388608
+    max_pixels: 1000000
+```
+
+For polygons choose `enrich.zonal_stats` instead. Supply at most 1,000 records.
+Narrow the search until it fits one page of at most 50 items. Both stages
+require a single pinned item covering the inputs. Inspect the estimate in
+`attributes.raster_sample.value` or `attributes.zonal_stats.value`. Read
+the status before using any number. Values are raw band samples.
+
+The defaults above are per-attempt budgets. Raising either requires explicit
+approval and `confirm_large: true`. Hard ceilings are 32 MiB of asset responses
+and 4,000,000 requested pixels. The minimum asset budget is 256 KiB.
+MCP also requires run confirmation even for small jobs. See the
+[grid and service limits](architecture.md#raster-input).

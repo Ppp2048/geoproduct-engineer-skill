@@ -4,6 +4,9 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Added the optional raster extra, STAC search, bounded GeoTIFF range reads,
+  point samples and polygon statistics. MCP requires approval before STAC access.
+
 - Added lazy self-hosted OSRM and Valhalla travel estimates and Valhalla
   isochrones. Pipeline estimates account for requests before MCP execution.
 

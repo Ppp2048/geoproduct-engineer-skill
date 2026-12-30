@@ -94,3 +94,7 @@ For derived geometry, retain the estimate label, source credits and calculation 
 For travel, include the profile, graph version, request evidence and graph
 credits. Label network metres, seconds and time contours as estimates.
 Review coordinate disclosure before sharing the dataset and evidence.
+
+For raster estimates retain the item and asset href, observation time, ETag,
+licence, attribution, band, CRS, window, resampling, nodata and cell counts.
+Distinguish a raw value from a calibrated measurement.

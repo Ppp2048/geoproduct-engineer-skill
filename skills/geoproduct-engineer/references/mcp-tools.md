@@ -130,3 +130,7 @@ Use the pipelines group for derived geometry. The single-step enrichment tool on
 Use the pipeline tools for network travel. Inspect the routing provider and
 get permission for point disclosure. Check the estimate before confirming.
 The server counts up to 100 queries per travel stage before retries.
+
+Use pipeline tools for STAC enrichment. Confirm the approved collection,
+time, coordinates and byte and pixel limits with the user. Every STAC run
+requires confirmation. Do not raise limits silently.

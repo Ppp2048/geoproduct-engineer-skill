@@ -87,7 +87,8 @@ indexing, terrain/hydrology, spatial SQL and scalable geometry operations with C
 
 ## Phase 7 — Raster and remote sensing
 
-**Not started** as an integrated project capability. Depends on Phases 3–5 and appropriate source
+**Partial.** STAC item selection, windowed point samples and zonal statistics have offline tests.
+Depends on Phases 3–5 and appropriate source
 rights. Completion requires bounded raster/STAC ingestion, Sentinel-2/Landsat and elevation
 workflows, reprojection/resampling, spectral indices, change detection, nodata handling, QA and
 provenance, demonstrated with reproducible offline fixtures.

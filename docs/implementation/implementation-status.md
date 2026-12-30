@@ -398,3 +398,15 @@ have offline HTTP contract tests. MCP tests cover confirmation and persisted
 estimate evidence. See [setup](../onboarding.md#travel-estimates).
 Live graph compatibility, snapping quality, traffic and graph rights remain
 operator checks. No graph hosting, matrix solver, itinerary or OSRM contours.
+
+## Task 5 - Raster and STAC (Phase 7, partial)
+
+Implemented lazy discovery, bounded STAC GET search and point or polygon
+enrichment from one approved GeoTIFF band. Offline tests use synthetic COGs
+and simulated HTTPS for sparse reads, budgets, cancellation, changed assets,
+rights, footprint, grid, nodata, persistence and MCP confirmation.
+See [setup](../onboarding.md#raster-enrichment) and [limits](../architecture.md#raster-input).
+
+Live catalogue and storage interoperability, resource use on production imagery
+and real-world spatial accuracy are unverified. No cloud masking, calibration,
+mosaics, multi-date analysis, spectral indices or raster export. Phase 7 remains open.

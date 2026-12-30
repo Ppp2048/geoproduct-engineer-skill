@@ -62,6 +62,8 @@ Kinds: `records`, `buildings`, `report`, `files`. A parameter in **bold** is req
 | `enrich.measure` | records → records | `measures` [area, length] |
 | `enrich.route` | records to records | **crs**, **engine**, **profile**, **data_version**, **destination** [longitude, latitude] |
 | `spatial.isochrone` | records to records | **crs**, **engine** valhalla, **profile**, **data_version**, **minutes** (1-60) |
+| `enrich.raster_sample` | records to records | **crs**, **bbox**, **collection**, **start**, **end**, **item**, **asset**, band [1], resampling [nearest], max_pixels, max_bytes, confirm_large |
+| `enrich.zonal_stats` | records to records | Same STAC parameters, polygon input, native pixel centres |
 | `spatial.buffer` | records to records | **crs**, **distance_m** per feature |
 | `spatial.coverage` | records to records | **crs**, **distance_m** for combined proximity |
 | `spatial.intersect` | records to records | **crs**, **mask** stage reference, **mask_crs** |

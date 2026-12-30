@@ -103,7 +103,7 @@ Read the one that matches the task before starting. Several often combine; geogr
 | Link records to building footprints | [workflows/building-matching.md](workflows/building-matching.md) |
 | Check an existing map or dataset for errors | [workflows/map-accuracy-audit.md](workflows/map-accuracy-audit.md) |
 | Networks and assets: transport, utilities, telecom, roads | [workflows/infrastructure-research.md](workflows/infrastructure-research.md) |
-| Proximity, routing, travel time, coverage, containment and measurement | [workflows/spatial-analysis.md](workflows/spatial-analysis.md) |
+| Raster sampling, zonal statistics, proximity, routing, travel time, coverage, containment and measurement | [workflows/spatial-analysis.md](workflows/spatial-analysis.md) |
 | Add new data to a map or dataset the user already has | [workflows/map-integration.md](workflows/map-integration.md) |
 | Decide whether a dataset is good enough to deliver | [workflows/quality-assurance.md](workflows/quality-assurance.md) |
 | Write, run, monitor and resume a pipeline | [workflows/pipeline-construction.md](workflows/pipeline-construction.md) |

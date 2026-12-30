@@ -419,3 +419,65 @@ def test_routing_confirmation_and_estimate(tmp_path: Path) -> None:
     assert isinstance(attr.value, dict)
     assert attr.value["duration_s"] == 44
     assert attr.evidence_ids[0] in {item.id for item in stored.evidence}
+
+
+def test_stac_even_small_reads_need_approval(tmp_path: Path) -> None:
+    env = {
+        "GEOPRODUCT_STAC_" + k: v
+        for k, v in {
+            "URL": "https://catalog.invalid",
+            "ASSET_ROOT": "https://images.invalid/data",
+            "COLLECTION": "demo",
+            "LICENCE": "CC0-1.0",
+            "ATTRIBUTION": "Synthetic",
+        }.items()
+    }
+
+    def reject(request: httpx2.Request) -> httpx2.Response:
+        pytest.fail("Unapproved raster access")
+
+    ws = Workspace(tmp_path)
+    providers = builtin_providers(ws, env, transport=httpx2.MockTransport(reject))
+    state = ServerState(ws, providers=providers, env=env)
+    spec = {
+        "apiVersion": "geoproduct/v1",
+        "kind": "Pipeline",
+        "name": "sample",
+        "stages": [
+            {
+                "id": "origin",
+                "uses": "collect.records",
+                "with": {
+                    "records": [{"id": "p", "geometry": {"type": "Point", "coordinates": [1, 2]}}]
+                },
+            },
+            {
+                "id": "values",
+                "uses": "enrich.raster_sample",
+                "input": "origin",
+                "with": {
+                    "crs": "EPSG:4326",
+                    "collection": "demo",
+                    "bbox": [0, 0, 3, 3],
+                    "start": "2025-01-01T00:00:00Z",
+                    "end": "2025-01-02T00:00:00Z",
+                    "item": "example",
+                    "asset": "dem",
+                    "max_pixels": 1,
+                    "max_bytes": 262144,
+                },
+            },
+        ],
+    }
+    preview = out(pipelines.create_geo_pipeline(state, spec=spec))
+    estimate = preview["estimate"]
+    assert estimate["network_calls"] == 2
+    assert estimate["needs_confirmation"]
+    assert "262144" in estimate["stages"][0]["note"]
+    with pytest.raises(GeoProductError) as exc:
+        pipelines.run_geo_pipeline(state, run_id=preview["run_id"])
+    if providers.describe("stac").configured:
+        assert exc.value.code == ErrorCode.confirmation_required
+    else:
+        assert exc.value.code == ErrorCode.auth_missing
+        assert "extra raster" in str(exc.value)

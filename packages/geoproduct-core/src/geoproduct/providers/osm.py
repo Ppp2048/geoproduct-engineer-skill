@@ -16,11 +16,10 @@ from shapely.geometry.base import BaseGeometry
 from geoproduct.geo.coordinates import validate_geometry, validate_position
 from geoproduct.geo.shapes import from_shape
 from geoproduct.providers.base import BuildingFootprint
+from geoproduct.providers.catalog import ATTRIBUTION as ATTRIBUTION
+from geoproduct.providers.catalog import COPYRIGHT_URL as COPYRIGHT_URL
+from geoproduct.providers.catalog import LICENCE as LICENCE
 from geoproduct.schemas import Address, LocationKind, Record
-
-LICENCE: Final = "ODbL-1.0"
-ATTRIBUTION: Final = "© OpenStreetMap contributors"
-COPYRIGHT_URL: Final = "https://www.openstreetmap.org/copyright"
 
 CATEGORY_KEYS: Final = (
     "amenity",
@@ -70,6 +69,7 @@ AREA_KEYS: Final = frozenset(
 )
 LINE_VALUES: Final = {"natural": {"coastline", "tree_row", "cliff", "ridge"}}
 ID_TAGS: Final = {
+    "gers": ("ref:gers", "gers"),
     "website": ("website", "contact:website", "url"),
     "phone": ("phone", "contact:phone"),
     "email": ("email", "contact:email"),

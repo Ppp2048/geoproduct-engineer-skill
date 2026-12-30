@@ -10,9 +10,9 @@ Third-party packages add providers through the ``geoproduct.providers`` entry-po
 
 from abc import ABC, abstractmethod
 from enum import StrEnum
-from typing import Annotated
+from typing import Annotated, Literal
 
-from pydantic import AwareDatetime, BaseModel, Field, StringConstraints
+from pydantic import AwareDatetime, BaseModel, Field, JsonValue, StringConstraints
 
 from geoproduct.errors import GeoProductError
 from geoproduct.schemas._base import Contract, Fraction, ShortText, Slug, Text
@@ -29,6 +29,9 @@ class Capability(StrEnum):
     reverse_geocode = "reverse_geocode"
     features = "features"
     buildings = "buildings"
+    raster = "raster"
+    route = "route"
+    isochrone = "isochrone"
 
 
 class UsagePolicy(Contract):
@@ -97,9 +100,15 @@ class GeocodeCandidate(Contract):
 
 
 TagValue = str | list[str] | None
+Release = Annotated[
+    str, StringConstraints(pattern=r"^(sample-town-v1|[0-9]{4}-[0-9]{2}-[0-9]{2}\.[0-9]{1,4})$")
+]
+Theme = Literal["places", "buildings", "transportation", "divisions"]
 
 
 class FeatureQuery(Contract):
+    release: Release | None = Field(default=None, exclude_if=lambda v: v is None)
+    theme: Theme | None = Field(default=None, exclude_if=lambda v: v is None)
     area: Area
     tags: Annotated[dict[ShortText, TagValue], Field(min_length=1)]
     """Key to value, list of values, or ``None`` for any value; all keys must match."""
@@ -107,11 +116,14 @@ class FeatureQuery(Contract):
 
 
 class BuildingQuery(Contract):
+    release: Release | None = Field(default=None, exclude_if=lambda v: v is None)
+    theme: Literal["buildings"] | None = Field(default=None, exclude_if=lambda v: v is None)
     area: Area
     limit: Annotated[int, Field(ge=1, le=50_000)] = 10_000
 
 
 class BuildingFootprint(Contract):
+    properties: dict[ShortText, JsonValue] = Field(default_factory=dict, exclude_if=lambda v: not v)
     ref: BuildingRef
     geometry: PolygonalGeometry
     name: ShortText | None = None
@@ -159,9 +171,13 @@ class Provider(ABC):
         raise self.unsupported_error(Capability.buildings)
 
     def unsupported_error(self, capability: Capability) -> GeoProductError:
-        return GeoProductError(
-            ErrorCode.capability_unsupported,
-            f"Provider '{self.info.name}' does not support {capability.value}.",
-            details={"provider": self.info.name, "capability": capability.value},
-            hint="Choose a provider that lists this capability.",
-        )
+        return unsupported_capability(self.info.name, capability)
+
+
+def unsupported_capability(name: str, capability: Capability) -> GeoProductError:
+    return GeoProductError(
+        ErrorCode.capability_unsupported,
+        f"Provider '{name}' does not support {capability.value}.",
+        details={"provider": name, "capability": capability.value},
+        hint="Choose a provider that lists this capability.",
+    )

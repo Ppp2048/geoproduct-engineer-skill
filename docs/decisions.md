@@ -1,5 +1,56 @@
 # Status and decisions
 
+## Project mirrors and time
+
+Use a separate offline connector so network permission is never inferred from
+a missing local file. Bind sorted filenames, sizes and SHA-256 values to a
+snapshot and query only staged bytes. Assume a trusted local workspace owner.
+Use explicit UTC contributor update days for selection. Never infer validity
+from release dates. Keep unfiltered captures for reproducible selection and QA.
+
+## Project Overture capture
+
+Use the existing release-pinned provider's record query for all four themes.
+Do not start a nested pipeline or rely on a mutable cache entry. Require exact
+agreement on theme, location, release, spatial index permission, licence and
+credit. Preserve the complete normalized capture and hash it before selection.
+Explicit within selection avoids cutting source geometry while retaining the
+records needed to audit exclusions. The project deadline and cancellation
+callback also govern queue and worker waits. Publication retains its existing
+commit boundary. Source declarations do not prove coverage or legal rights.
+
+## Public Overture download and execution budgets
+
+Run remote collection in a disposable Python process. Give DuckDB opaque file
+handles backed by an optional fsspec filesystem. Only the provider issues HTTPS
+requests. Bind ranges to the listing ETag and size, reject redirects and unexpected
+responses, and reserve bytes before accepting bodies. Counting result rows or
+declared object sizes alone cannot limit repeated remote range reads.
+
+Transfer only a bounded JSON result after successful exit. The parent owns the
+deadline, cache and temporary directory. A timeout kills the process even during
+native work. Abrupt parent death and hostile same-user interference are outside
+this contract. See [operator limits](configuration.md#overture-maps).
+
+## Indexed public Overture reads
+
+An optional operator setting permits the release STAC index host. Compute item
+URLs from a validated partition name. Require exact asset identity before using
+the publisher's planar bounds to reject disjoint files, retaining edge contacts
+and both halves of wrapped queries. Validate selected GeoParquet metadata and
+intersect the original geometries as before. Incorrect but plausible upstream
+bounds can hide records. This is an explicit additional source of trust.
+Keep cache entries distinct by index policy. Do not silently fetch the whole
+release on missing metadata. Preserve blank raw address fields in evidence
+while treating them as absent in the normalized address.
+
+## Public Overture partition identity
+
+Resolve a fixed release and theme glob once per uncached scan. Validate every key
+before metadata access and require exactly one geo entry per listed file before
+reading rows. Repeated listings and count comparisons cannot detect same-size
+substitution. This binds names, not object bytes. No claim of S3 snapshot isolation.
+
 ## Phase status
 
 | Stage | Scope | Status |
@@ -321,3 +372,17 @@ Status values: **Proposed** needs your approval; **Accepted** is decided; **Open
 | 77 | A cancelled MCP tool call stores nothing: tools check for cancellation just before they commit a dataset or a fetched page. An error answer from a provider is read only as far as its excerpt needs (4,000 bytes). | Audit GP-07: the worker thread of a cancelled call is abandoned, not stopped, and could commit its result afterwards; a 4xx body was read whole. Stopping the thread itself is not possible from Python, so it may still run until its provider request returns. | Accepted |
 | 78 | Reading `events.jsonl` skips a line that is not a JSON object, and writing an event first ends a line that a crash left torn. Events are written as UTF-8 with `\n` line ends on every platform. | Audit GP-04: one torn line made every read of the log fail, and the next event was appended to it. The log is a diagnostic aid; the run's state is in `run.json`. | Accepted |
 | 79 | `get_pipeline_results` previews records and buildings by reading each stage's GeoJSON as a stream, up to the fifth feature. This relies on the compact layout the engine writes (`{"type":"FeatureCollection","features":[`); a file laid out otherwise is loaded whole. Reports and file lists are small and are always loaded whole. | Audit GP-09: every stage's full output was loaded, up to 100,000 records each, to show five items. No streaming-JSON dependency is added. | Accepted |
+| H1 | Let the host interpret intent and pass confirmed constraints and discovered tools to a local planner. Keep execution explicit and load delivery instructions on demand. | Preserve user permissions, offline use and the existing QA boundary without another agent service. | Accepted |
+| H2 | Scope project intake and acquisition to a projects group and share routing with the checkout planner. | Revision-checked server drafts keep assumptions visible. Content-addressed snapshots and explicit network approval preserve the existing core boundary. | Accepted |
+| 80 | Extend existing collection stages with a release-pinned Overture provider. Use packaged DuckDB extensions and operator-approved themes. Keep exact geometry intersections intact and require confirmation for remote MCP scans. | A bbox index alone can include holes and false positives. Remote Parquet requests depend on the release layout. Specs must never choose endpoints, SQL or rights. | Accepted |
+| 81 | Recognize GERS as a site key subject to existing distance, contradiction and repeated-ID safeguards. Keep reported confidence in source attributes. | OSM references can corroborate the same entity across providers. Provider confidence describes its own observation and has a different meaning from our quality score. | Accepted |
+| 82 | Keep Overture catalogue parsing and dependency probes separate from provider activation. Recheck module presence on demand without loading DuckDB. | Discovery must work without the extra. The actual scan opens a restricted DuckDB connection with bundled extensions. Operator terms and access checks still precede reading data. | Accepted |
+| 83 | Parse PDF text in the existing guarded worker using an optional extra. Keep page matches separate from manual locators. | Preserve excerpt status compatibility and source hashes. Simple table candidates need review. No OCR or automatic facts. | Accepted |
+| 84 | Use explicit 2D WGS84 layers, existing local metric projection and GEOS for derived spatial records. | Preserve source stages, label estimates and record parameters and projection. Cut generated buffers in metres before longitude wrapping. Require an explicit choice for uncut crossings. | Accepted |
+| 85 | Use an operator-configured graph and pin its engine, profile and version in each travel stage. | Keep destinations out of endpoint configuration, separate proximity from network estimates and refuse unsupported contours. | Accepted |
+| 86 | Use an optional Rasterio opener over validated HTTPS ranges for one approved STAC asset. | Keep GDAL away from remote URLs and credentials. Pin the item and band, require a stable strong ETag, cap reads and preserve missing cells and native units. | Accepted |
+| 87 | Bundle MapLibre for offline record review. | Avoid third-party script requests. Use inert data, visible credits and an explicit choice before loading operator-approved tiles. | Accepted |
+| 88 | Add pipeline GeoPackage and GeoParquet bundles with a shared evidence sidecar contract. | Keep native geometry queryable and nested evidence lossless. Reuse optional DuckDB only for Parquet. ID grouping measurements do not justify replacing in-memory stages. | Accepted |
+| 89 | Compare exact record IDs using a baseline stage reference or checked CLI run handles. | Avoid guessing identity. Keep old and new evidence references, separate point displacement from shape edits and require intact saved outputs. | Accepted |
+| 90 | Compare matched skill and control sessions with frozen graders and an explicit blocked state. | Separate text guidance from tool execution. Keep local transcripts private and report assertion evidence without counting refusals as misses. | Accepted |
+| 91 | Reject ambiguous provenance IDs before travel, raster, vector delivery and comparison. Preserve stage identity and separate upstream location observations in review outputs. | Prevent last-value selection from silently changing evidence and make derived geometry and refresh reports traceable. | Accepted |

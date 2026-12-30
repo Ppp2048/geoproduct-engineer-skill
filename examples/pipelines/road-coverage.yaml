@@ -1,0 +1,43 @@
+# Synthetic coordinates only. Distances model proximity, never travel time.
+apiVersion: geoproduct/v1
+kind: Pipeline
+name: road-coverage
+stages:
+  - id: roads
+    uses: collect.records
+    with:
+      records:
+        - id: sample-road
+          geometry: {type: LineString, coordinates: [[0, 0], [0.01, 0]]}
+  - id: zones
+    uses: collect.records
+    with:
+      records:
+        - id: sample-zone
+          geometry:
+            type: Polygon
+            coordinates: [[[0, -0.01], [0.005, -0.01], [0.005, 0.01], [0, 0.01], [0, -0.01]]]
+  - id: corridors
+    uses: spatial.buffer
+    input: roads
+    with: {crs: "EPSG:4326", distance_m: 100}
+  - id: inside
+    uses: spatial.intersect
+    input: corridors
+    with: {crs: "EPSG:4326", mask: {stage: zones}, mask_crs: "EPSG:4326"}
+  - id: outside
+    uses: spatial.difference
+    input: corridors
+    with: {crs: "EPSG:4326", mask: {stage: zones}, mask_crs: "EPSG:4326"}
+  - id: merged
+    uses: spatial.dissolve
+    input: inside
+    with: {crs: "EPSG:4326"}
+  - id: served
+    uses: spatial.coverage
+    input: roads
+    with: {crs: "EPSG:4326", distance_m: 100}
+  - id: export
+    uses: export.geojson
+    input: served
+    with: {name: coverage}

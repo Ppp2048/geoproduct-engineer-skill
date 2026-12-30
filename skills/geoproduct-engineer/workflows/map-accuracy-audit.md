@@ -60,3 +60,7 @@ It reports, as JSON:
 - facts without evidence.
 
 The reference comparison and the verification sample need your own research; say which parts you could and could not do.
+
+For a local visual check, export a review map after validation. Inspect both
+confidence and building matches and open the underlying evidence. Review
+unlocated records in the list. Visual agreement cannot verify ground truth.

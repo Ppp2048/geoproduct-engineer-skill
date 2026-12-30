@@ -17,7 +17,15 @@ from pathlib import Path
 
 PACKAGES: dict[str, list[str]] = {
     # distribution name -> files the wheel must contain
-    "geoproduct_core": ["geoproduct/py.typed"],
+    "geoproduct_core": [
+        "geoproduct/py.typed",
+        "geoproduct/preview/maplibre-gl.js.gz",
+        "geoproduct/preview/maplibre-gl.css.gz",
+        "geoproduct/preview/MapLibre-LICENSE.txt",
+        "geoproduct/preview/review.js",
+        "geoproduct/preview/review.css",
+        "geoproduct/preview/layout.html",
+    ],
     "geoproduct_mcp": ["geoproduct_mcp/py.typed", "geoproduct_mcp/guide.md"],
 }
 FORBIDDEN = ("/tests/", "/.geoproduct/", "/.env", "prd.txt", "__pycache__", ".pyc")

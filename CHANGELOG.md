@@ -4,9 +4,62 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Add pinned offline Overture project mirrors and optional UTC source update
+  windows. Preserve acquisition evidence when callers reuse request objects.
+
+- Add policy-aware public Overture project acquisition with explicit network
+  approval, replayable record capture and whole-feature AOI selection.
+
+- Limit public Overture downloads and worker execution per scan. Re-sync the
+  Overture extra for the metered fsspec reader. See [limits](docs/configuration.md#overture-maps).
+
+- Add opt-in Overture STAC pruning, remote file and result limits, and live
+  checks for buildings, places and transportation. Remote scans of more than
+  32 partitions now require an index that narrows the selection or a local
+  mirror. Preserve raw blank address fields without rejecting valid places.
+
+- Bind public Overture scans to a single partition listing and reject missing,
+  duplicate or ambiguous GeoParquet metadata. Add a live divisions pipeline check.
+
+- Reject duplicate provenance IDs in travel, raster, binary export and change
+  stages. Binary exports also reject duplicate record IDs. Change reports
+  identify their inputs and map reviews distinguish input location evidence.
+
+- Added paired skill trials and assertion-level results for synthetic reviews, including Overture, PDF evidence and spatial buffers.
+
+- Added `report.diff` and `geoproduct diff` for stable-ID dataset comparisons.
+
+- Added pipeline GeoPackage and optional GeoParquet exports with hashed provenance.
+
+- Added the optional raster extra, STAC search, bounded GeoTIFF range reads,
+  point samples and polygon statistics. MCP requires approval before STAC access.
+
+- Added a standalone MapLibre HTML review export and an optional map in the
+  checkout demo. External tiles require an approved template and viewer opt-in.
+
+- Added lazy self-hosted OSRM and Valhalla travel estimates and Valhalla
+  isochrones. Pipeline estimates account for requests before MCP execution.
+
+- Added five retry-safe spatial stages for metric buffers, polygon overlays,
+  whole-layer union and proximity coverage. Derived records identify estimates
+  and carry calculation evidence. Location gains an optional basis field.
+
+- Added optional PDF evidence via the core `pdf` extra. A positive match keeps
+  `verified` and adds the first matching page. Image-only PDFs remain unchecked.
+  Local PDFs now share the 20 MiB fetch cap. Existing PDFs need a fresh fetch.
+
+- Added the projects MCP group, eight tools and a shared planning prompt.
+  Drafts require confirmed answers before persistence. Network access requires explicit approval.
+
 The first release, planned as `0.1.0`.
 
 ### Added
+
+- [Host onboarding](docs/onboarding.md) with task routing, scoped configuration generation, offline demo and one-shot GeoJSON checks.
+- Lazy Overture discovery and planner support. Use `tools/start.py check --provider overture` to check the current interpreter without loading native code.
+- Optional Overture Maps provider for pinned GeoParquet releases, local mirrors and
+  synthetic Sample Town. Both collection stages retain per-theme credits. Deduplication
+  now recognizes GERS site identifiers by default. Set `site_keys: []` to disable them.
 
 - **Data contracts.** `geoproduct/v1` covers records, sources, evidence, building matches, confidence, datasets, pipeline specs, runs and errors. They are published as JSON Schemas in `schemas/v1/`.
 - **Pipeline engine.**

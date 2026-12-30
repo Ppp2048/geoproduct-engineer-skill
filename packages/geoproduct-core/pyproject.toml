@@ -29,6 +29,19 @@ dependencies = [
     "shapely>=2.2,<3",
 ]
 
+[project.optional-dependencies]
+parquet = ["duckdb==2.0.0"]
+raster = ["rasterio>=1.4.4,<2"]
+overture = [
+    "fsspec>=2025.3.0,<2027",
+    "duckdb==2.0.0",
+    "duckdb-extension-spatial==2.0.0",
+    "duckdb-extension-httpfs==2.0.0",
+]
+pdf = [
+    "pypdf>=7.4.2,<8",
+]
+
 [project.scripts]
 geoproduct = "geoproduct.cli:main"
 

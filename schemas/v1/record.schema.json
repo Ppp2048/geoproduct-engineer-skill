@@ -496,6 +496,17 @@
           "$ref": "#/$defs/LocationKind",
           "default": "unknown"
         },
+        "basis": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Basis"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "precision_m": {
           "anyOf": [
             {

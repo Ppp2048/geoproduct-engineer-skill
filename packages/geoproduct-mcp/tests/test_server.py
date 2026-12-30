@@ -21,6 +21,14 @@ from geoproduct_mcp.server import create_server, main, transport_security
 from geoproduct_mcp.tools.common import Done, Job, ServerState
 
 TOOLS = {
+    "create_project_draft",
+    "answer_project_question",
+    "create_project",
+    "get_project",
+    "register_project_source",
+    "associate_source",
+    "acquire_source",
+    "get_acquisition_status",
     "register_source",
     "fetch_source_data",
     "geocode",
@@ -157,7 +165,11 @@ def test_resources_describe_the_server(state: ServerState) -> None:
 def test_prompts_render(state: ServerState) -> None:
     async def check(client: Client) -> None:
         names = {p.name for p in (await client.list_prompts()).prompts}
-        assert names == {"plan_geographic_dataset", "audit_dataset_quality"}
+        assert names == {
+            "plan_geographic_project",
+            "plan_geographic_dataset",
+            "audit_dataset_quality",
+        }
         prompt = await client.get_prompt(
             "plan_geographic_dataset", {"goal": "every public library in a sample county"}
         )
@@ -289,3 +301,21 @@ def test_the_allowed_hosts_follow_the_address_served(
     security = TransportSecurityMiddleware(transport_security(host, port))
     assert all(security._validate_host(name) for name in allowed)
     assert not any(security._validate_host(name) for name in refused)
+
+
+def test_scoped_discovery(state: ServerState) -> None:
+    async def inspect() -> None:
+        async with Client(create_server(state, groups=["geography", "geography"])) as client:
+            names = {tool.name for tool in (await client.list_tools()).tools}
+            assert "geocode" in names
+            assert "run_geo_pipeline" not in names
+            assert "fetch_source_data" not in names
+        async with Client(create_server(state, groups=["quality", "pipelines"])) as client:
+            names = {tool.name for tool in (await client.list_tools()).tools}
+            assert {"run_geo_pipeline", "validate_dataset"} <= names
+            assert "geocode" not in names
+
+    anyio.run(inspect)
+    for invalid in ([], ["unknown"]):
+        with pytest.raises(ValueError, match="known tool group"):
+            create_server(state, groups=invalid)

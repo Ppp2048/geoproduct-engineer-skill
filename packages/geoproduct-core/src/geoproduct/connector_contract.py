@@ -48,6 +48,9 @@ class ConnectorError(Contract):
     retryable: bool = False
 
 
+NETWORK_CONNECTORS = frozenset({"usgs-earthquake-feed", "overture"})
+
+
 class ExecutionRequest(Contract):
     request_id: Annotated[str, Field(pattern=r"^request_[0-9a-f]{32}$")] = Field(
         default_factory=lambda: f"request_{uuid4().hex}"
@@ -55,9 +58,9 @@ class ExecutionRequest(Contract):
     project_id: ShortText
     source_id: ShortText
     snapshot_digest: Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
-    connector_id: Literal["offline-fixture", "local-geojson", "usgs-earthquake-feed"] = (
-        "offline-fixture"
-    )
+    connector_id: Literal[
+        "offline-fixture", "local-geojson", "usgs-earthquake-feed", "overture", "overture-mirror"
+    ] = "offline-fixture"
     connector_version: Literal["1"] = "1"
     output_format: Literal["geojson"] = "geojson"
     deadline_seconds: Annotated[float, Field(gt=0, allow_inf_nan=False, le=60)]

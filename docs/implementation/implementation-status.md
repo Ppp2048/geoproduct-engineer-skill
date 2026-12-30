@@ -4,6 +4,83 @@ The canonical product phase sequence is [PROJECT_ROADMAP.md](../PROJECT_ROADMAP.
 document records implementation evidence and limitations; the research roadmap cited below uses
 historical phase numbering and is not the current canonical sequence.
 
+## Phase 4 — Overture pipeline collection
+
+The optional [Overture provider](../configuration.md#overture-maps) implements the
+existing `collect.features` and `collect.buildings` stages. Its pinned GeoParquet
+queries cover places, buildings, transportation segments and division areas.
+The [offline cross-check](../../examples/pipelines/overture-osm-crosscheck.yaml)
+combines Sample Town sources, deduplicates, matches footprints and exports GeoJSON.
+GERS IDs are site keys subject to existing contradiction and distance checks.
+Run manifests carry provider release and theme notices. Supplied confidence and source
+attributes remain distinct from calculated confidence.
+
+### Policy-aware Overture projects
+
+The [project connector](../configuration.md#project-acquisition-with-overture)
+now accepts pinned public releases through Python, CLI and the MCP projects
+group. It requires explicit network approval, matching credits and authorized
+derivatives. It records normalized input, SHA-256, GERS IDs, retrieval details
+and inclusion counts. Replay rechecks the original snapshot and reproduces the
+selected GeoJSON without network access. Offline tests cover four themes, policy
+refusals, truncation, retry, cancellation, CLI consent and capture tampering.
+
+On Windows, the separate live Monaco project test for release `2026-12-16.0`
+reopened 11/11 places, 1/7 buildings and 8/22 transportation segments under
+whole-feature selection. A separate live run reopened
+5/10 division areas around Monaco-Ville and 10/11 places with a contributor
+update on 2026-12-07 UTC. A previous probe timed out at 60 seconds. Results
+depend on the release and connection. Offline fixture tests exercise pinned
+project mirrors, tampering and replay. Mirrors require operator-supplied files.
+Clipping and real-world feature validity queries remain unsupported.
+No claim of legal clearance, completeness or a hard deadline for filesystem
+publication is made.
+
+Offline checks cover WGS84 geometry intersection, holes, seam queries, provider
+resolution, theme terms, failure paths, cache reuse and MCP approval. The operator
+declares permission per release and theme. Remote scans resolve one list of
+approved partition names for metadata and data. Regressions cover unexpected keys,
+duplicate files, same-count substitution and ambiguous metadata.
+
+On Windows with Python 3.12, the [opt-in live test](../../tests/live/test_overture.py)
+collected and reopened four Monaco division areas from public release
+`2026-12-16.0`. It checked the release, declared licence and attribution, unique
+GERS IDs, geometry intersections and source evidence. A separate provider probe
+confirmed a cache hit. Follow-up live collection on the same release and area
+selected 1/512 building files, 1/16 places files and 4/128 segment files by
+STAC bounds. Reopened 7 footprints, 11 places and 22 segments on Windows.
+Blank optional address text blocked places initially. The normalized view now
+omits blank fields and keeps the source array. Offline tests cover exact asset
+matching, boundary contacts, wrapping queries, refusals and result limits.
+See [configuration](../configuration.md#overture-maps) for opt-in and limits.
+
+These counts measure candidate file reduction. No equivalent full-release
+baseline, byte-transfer savings, legal sufficiency, upstream bounds accuracy,
+live platform parity or complete regional coverage has been established.
+Remote scans now share a payload budget across listing, STAC and conditional
+range reads. A parent deadline covers queueing and stops the isolated worker.
+Offline checks exercise concurrent charges, malformed responses, real DuckDB
+reads, and forced termination with a partial result. Windows live probes returned
+non-retryable `timeout` at a one-second limit and `too_large` at one byte.
+Wire overhead, OS cleanup delays and aggregate multi-stage costs remain outside
+these per-scan limits.
+
+Preview integration uses lazy metadata for fixture, Nominatim, Overpass and
+Overture. Discovery and estimates avoid runtime imports. The planner and doctor
+report missing optional modules. See [onboarding](../onboarding.md#overture-maps).
+
+Historical provider-branch results before preview integration follow.
+On Windows with Python 3.14.10 and the Overture extra, `uv run pytest` passed
+1,039 tests in 367.19 seconds, including 29 provider tests. The 13 skips cover
+opt-in live services, the optional Rust engine and unavailable symlinks. Ruff
+format and lint passed. Strict MyPy passed across 86 source files. Without the
+extra, the focused offline checks passed 20 tests and skipped 11 native cases.
+On Windows Python 3.12.16, the focused suite passed 110 tests. The full suite
+had an intermittent failure in the existing local GeoJSON deadline test. It
+passed unchanged on 3.14.10.
+
+## Project acquisition background
+
 The architecture reference is the research branch at commit
 `fef9d8bf77d5ffce7cacd2b7c89f068ace896c33`. Its
 [`implementation-roadmap.md`](https://github.com/Ppp2048/geoproduct-engineer-skill/blob/fef9d8bf77d5ffce7cacd2b7c89f068ace896c33/docs/research/implementation-roadmap.md)
@@ -20,7 +97,7 @@ this milestone does not change fetch or publication.
 | Isolate metadata, data and outputs | Project creation | Implemented: exclusive ID-named folder, validated reopening and no overwrite. |
 | Source/licence registry and connectors | Source foundation | Partial: immutable source snapshots, conservative usage checks, CLI, local GeoJSON and byte-limited USGS feed acquisition; coverage and permissions remain declared rather than independently verified. |
 | Provenance-bearing validated data and renderers | Data foundation and later | Validated local acquisition artifacts with provenance exist; professional, artistic and thematic renderers remain planned. |
-| MCP project orchestration | Later | Deferred pending bounded contracts and permissions. |
+| MCP project orchestration | Phase 12 | Eight projects tools and a planning prompt. Offline SDK tests cover intake, approval, registration, immutable association, acquisition, retries and status. Live MCP acquisition and renderer orchestration remain unverified. |
 | Rust | Experimental | Acquisition optionally uses Rust structural inspection, compares counts and bounds with Python, and records the path in artifact evidence. Python/GEOS remains authoritative; no end-to-end acceleration is established. |
 
 The local GeoJSON acquisition test exercises the installed Windows debug extension through
@@ -30,7 +107,7 @@ debug build (Python 3.14.10, rustc 1.100.0) measured Python/Rust at 0.00315/0.00
 seconds for 10,000 points. This is not an integrated benchmark, has no repeated-run statistics,
 and `tracemalloc` excludes native allocations; no speedup or memory conclusion follows. Linux,
 production packaging, richer geometries, process peak memory and native-call cancellation remain
-unverified. Live Natural Earth, Overture and STAC acquisition and this lifecycle's MCP interface
+unverified. Live Natural Earth, Overture and STAC acquisition
 are not implemented by this slice.
 
 Windows verification with the debug extension: focused acquisition and engine tests 76 passed,
@@ -316,3 +393,150 @@ then use `geoproduct project answer draft.json FIELD JSON_VALUE` to print each u
 Save the resulting JSON after each answer. Once no questions remain, run
 `geoproduct --workspace WORKSPACE project create draft.json` and reopen with
 `geoproduct --workspace WORKSPACE project show PROJECT_ID`.
+
+## Phase 12 · host onboarding (partial)
+
+[Local routing and setup](../onboarding.md) exercised on Windows with core-only
+fixtures, repeat sync and generic stdio discovery. Offline tests cover task
+selection, unavailable modes, permission conflicts, configuration preservation
+and one-shot QA. The [client trials](../onboarding.md#desktop-launch-contracts-and-client-trials)
+verified a Codex app-server fixture pipeline, Claude Code connection and Cursor
+Agent CLI approval, discovery and disable behavior. These trials used scoped
+discovery. SDK tests exercised three desktop launch configurations through
+export. Antigravity CLI did not list the workspace entry. Desktop applications
+and natural-language model turns remain unverified. No universal autodetection
+or additional model dependency.
+
+## Phase 12 - provider loading
+
+[Registry discovery and preflight](../provider-loading.md) now validate settings
+without activating built-in provider runtimes. Windows tests exercise imports
+in fresh processes, concurrent lookup, initialization failure and the MCP plan
+estimate. This also covers Overture discovery and preflight. Live service
+availability and latency improvements are outside these tests.
+
+## Task 1 - Project MCP tools (Phases 2, 3, 4 and 12)
+
+The projects group includes eight tools and a planning prompt. The client
+test covers draft confirmation, source registration, snapshot pinning,
+offline acquisition, retry and status, including refusal of unidentified
+licences even with confirmation. Registration alone grants no access.
+This does not integrate arbitrary pipeline providers into project acquisition.
+
+## Task 2 - PDF evidence (Phases 4, 5 and 12)
+
+Implemented for source fetching and inline MCP evidence checks. Offline fixtures
+cover text, first matching page, no cross-page matches, table candidates, scans,
+tampered copies, malformed and encrypted inputs, missing dependencies, cancellation,
+limits and a rejected refresh. The CLI planner and project prompt share the PDF route.
+The optional dependency is separate from the base installation.
+Real reports, provider availability and table accuracy remain unverified.
+OCR, automatic row ingestion and CLI-only quote verification are out of scope.
+
+## Task 3 - Geometry-producing stages (Phase 6, partial)
+
+Five registered pipeline stages implement local buffers and proximity coverage,
+intersection and difference against polygon masks, and whole-layer dissolve.
+Offline tests cover distances, topology, seam consent, credits, rejected inputs,
+cancellation and the [CLI export](../../examples/pipelines/road-coverage.yaml).
+See [scope and limits](../architecture.md#derived-geometry). No travel time,
+population estimates, grouped aggregation, 3D construction, general projection
+conversion or continental-scale guarantees. Phase 6 remains open.
+
+## Task 4 - Network travel (Phase 6, partial)
+
+Self-hosted OSRM and Valhalla route summaries and Valhalla time contours
+have offline HTTP contract tests. MCP tests cover confirmation and persisted
+estimate evidence. See [setup](../onboarding.md#travel-estimates).
+Live graph compatibility, snapping quality, traffic and graph rights remain
+operator checks. No graph hosting, matrix solver, itinerary or OSRM contours.
+
+## Task 5 - Raster and STAC (Phase 7, partial)
+
+Implemented lazy discovery, bounded STAC GET search and point or polygon
+enrichment from one approved GeoTIFF band. Offline tests use synthetic COGs
+and simulated HTTPS for sparse reads, budgets, cancellation, changed assets,
+rights, footprint, grid, nodata, persistence and MCP confirmation.
+See [setup](../onboarding.md#raster-enrichment) and [limits](../architecture.md#raster-input).
+
+Live catalogue and storage interoperability, resource use on production imagery
+and real-world spatial accuracy are unverified. No cloud masking, calibration,
+mosaics, multi-date analysis, spectral indices or raster export. Phase 7 remains open.
+
+## Task 6 - Map review (Phase 9 precursor)
+
+`export.map_preview` produces a standalone HTML review map. The checkout demo
+can retain it. Confidence and building-match views, source and evidence
+inspection and optional raster tiles have been exercised in headless Chrome
+with a synthetic dataset and intercepted tile requests. Tests cover publication,
+untrusted text, missing coordinates, refused geometry, credits and script hashes.
+See [setup](../onboarding.md#map-preview). Live tile availability, other browsers,
+print layout and professional cartography remain unverified.
+
+## Task 7 - Vector delivery and scale (Phase 5, partial)
+
+Pipeline export supports GeoPackage and optional GeoParquet. See
+[vector export](../architecture.md#vector-export) and `test_formats.py` for
+native reload, evidence, checksums, invalid geometry and overwrite checks.
+No general input reader, PMTiles output or raised stage limit.
+
+Run `uv run --all-packages --extra parquet python tools/benchmark_formats.py`.
+Windows Python 3.12, median of three runs per size, synthetic string IDs
+with 10% repeats, including database setup, transfer and result collection.
+Python Counter versus single-thread DuckDB 2.0.0 took 0.0286 vs 0.2065 s
+at 100k and 0.5182 vs 1.6819 s at 1M. Counts matched. This measures
+duplicate ID grouping only. Full record throughput, spatial deduplication
+and out-of-core execution remain unverified.
+
+## Task 8 - Dataset change tracking (Phase 5)
+
+`report.diff` compares two records stages and publishes Markdown and JSON.
+`geoproduct diff` reads records from two successful runs and prints either
+format. See [comparison semantics](../architecture.md#record-snapshot-comparison)
+and `test_changes.py` for saved runs, checkpoint corruption, stable IDs,
+building decisions, typed attributes, invalid coordinates and seam cases.
+Requires comparable ID namespaces and coverage. No fuzzy resolution,
+source-table diff, trend scheduling or independent raw artifact reader.
+
+## Task 9 - Skill effectiveness (Phase 12, partial)
+
+Six cases have a [paired protocol](../evaluations.md#paired-effectiveness-protocol).
+Five advisory pairs were graded (24/31 without guidance, 31/31 with it).
+The Sample Town matched CLI trial remains blocked by harness shell approvals.
+No general improvement, automatic invocation or cross-model result is established.
+
+## Consolidated preview review after PR #21
+
+Review base `f2881f3` includes Tasks 1-9 through PRs #13-21. The fixes
+below are local review changes. Use the preview for supervised, single-user
+offline evaluation. Keep live use and unattended deployment gated.
+
+| Task | Evidence and scope | Remaining decision or check |
+|---|---|---|
+| 1 Project MCP | `test_projects.py` exercises all eight tools via an MCP client and the permission boundary. | Test the intended desktop host and a permitted live source before remote use. |
+| 2 PDF | `test_pdf_evidence.py` uses synthetic documents and page-specific excerpts. | Check representative reports manually. No OCR or automatic table interpretation. |
+| 3 Geometry | `test_geoprocess.py` and the refresh workflow check operations, seam policy, metre buffers and calculation evidence. | Respect the local 2D limits. No general reprojection or global accuracy claim. |
+| 4 Travel | `test_travel.py` checks mock engine contracts, cancellation and malformed responses. | Verify the actual graph version, permissions and snapping before relying on results. |
+| 5 Raster | `test_stac.py` checks window reads, costs, missing cells and changed assets. | Test approved live storage and representative grids. No automatic scaling or mosaics. |
+| 6 Preview | A synthetic buffer was selected in headless Chrome. The input evidence was visible and no external requests were observed. | Check other browsers and optional tiles separately. Share only authorized evidence. |
+| 7 Formats | `test_formats.py` checks native reload, credits, hashes and overwrite refusal. | No general binary importer, PMTiles or million-record pipeline claim. |
+| 8 Changes | `test_changes.py` checks identity, displacement, checkpoint integrity and saved comparisons. | Confirm comparable coverage and ID stability before interpreting changes. |
+| 9 Skill | [Five text pairs](../evaluations.md#paired-effectiveness-protocol) have recorded rubric evidence. | Run a permitted paired Sample Town CLI trial and repeat with blind graders. An ordinary fixture test cannot measure agent lift. |
+
+The offline refresh test compares two snapshots, buffers the newer point,
+checks evidence in the review page and verifies the GeoPackage and provenance
+hashes. The project acquisition lifecycle remains separate. The new
+`test_review_boundaries.py` guards against ambiguous IDs across seven stages.
+Affected stage versions advance to invalidate prior reuse on resume. Existing
+completed runs remain historical and must be regenerated for updated reports.
+
+### Verification on the local review changes
+
+- Windows Python 3.12.16 with Overture, PDF, raster and Parquet extras,
+  one fresh shared publication registry, 1,186 passed and 13 skipped
+  (live services, optional Rust and unavailable symlink permissions).
+- Ubuntu under WSL, Python 3.12.16, locked default install and one fresh
+  shared registry, 1,153 passed and 46 skipped (live and optional components).
+- The focused Windows run passed 170 tests. Both platforms passed strict
+  mypy, Ruff lint and formatting. These results cover local fixes after
+  the merge, not a new remote CI run.

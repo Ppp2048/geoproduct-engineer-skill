@@ -7,14 +7,38 @@
 ![Python 3.12 to 3.14](https://img.shields.io/badge/python-3.12%20%7C%203.13%20%7C%203.14-3776AB?logo=python&logoColor=white)
 ![Status: pre-release](https://img.shields.io/badge/status-pre--release-d29922)
 <br>
-![MCP server: 21 tools](https://img.shields.io/badge/MCP%20server-21%20tools-58a6ff)
+![MCP server: 29 tools](https://img.shields.io/badge/MCP%20server-29%20tools-58a6ff)
 ![Agent Skill: 11 workflows](https://img.shields.io/badge/Agent%20Skill-11%20workflows-a371f7)
-![Pipeline engine: 18 stages](https://img.shields.io/badge/pipeline%20engine-18%20stages-3fb950)
+![Pipeline engine: 31 stages](https://img.shields.io/badge/pipeline%20engine-31%20stages-3fb950)
 [![M8ven Score](https://m8ven.ai/badge/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?v=80fe2b1aa4bf876cf47e198d0dab6bc8)](https://m8ven.ai/mcp/ppp2048-geoproduct-engineer-skill-h9e8kf?s=readme)
 
 **[Quick start](#quick-start)** · **[Install](#installation)** · **[Examples](#example-workflows)** · **[Pipelines](#how-the-pipeline-engine-works)** · **[Data licences](#providers-and-data-licences)** · **[Limitations](#limitations)** · **[Docs](#documentation)**
 
 </div>
+
+## Try the preview
+
+This testing branch includes the local planner, scoped MCP tools and lazy provider
+loading. You only need Git and [uv](https://docs.astral.sh/uv/) for this demo.
+Run these commands in a new directory. The first run may download Python and
+locked packages. The hospital example uses synthetic data and no provider account.
+
+```sh
+git clone --single-branch --branch platform/18-friend-preview https://github.com/Ppp2048/geoproduct-engineer-skill.git geoproduct-preview
+cd geoproduct-preview
+uv run --locked --no-dev --package geoproduct-core python tools/start.py demo
+```
+
+Look for `"status": "succeeded"` and `"features": 5`. The demo checks its temporary
+export and prints a checksum. To try your own data, follow the
+[local file check](docs/onboarding.md#choose-only-what-you-need). Use the
+[host guide](docs/onboarding.md#compatibility-evidence) before enabling a server.
+
+## Start with your geographic question
+
+> Use https://github.com/Ppp2048/geoproduct-engineer-skill/tree/platform/18-friend-preview to accomplish [my geographic objective]. Read the skill, inspect my environment and choose the smallest suitable workflow. Ask before installing, changing configuration or sending data externally. Execute and verify the result, cite the evidence and explain what remains uncertain.
+
+[Setup by client, offline demo and compatibility](docs/onboarding.md). A chat that cannot read repositories or run tools can still explain the method if you supply the skill.
 
 GeoProduct Engineer helps AI agents research, build, check and deliver geographic datasets in which every location and attribute can be traced to its evidence. It has three parts that work together or alone:
 
@@ -99,6 +123,10 @@ The pipeline runs against **Sample Town**, a synthetic town built into the offli
 4. scores confidence;
 5. validates and gates the result;
 6. writes a quality report and a GeoJSON export.
+
+For an [offline review map](docs/onboarding.md#map-preview), run
+`uv run python tools/start.py demo --map-preview sample.html` in the checkout.
+Open the new file to inspect confidence, building matches and supporting evidence.
 
 The output is in `.geoproduct/runs/<run_id>/stages/`, with one folder per stage. The quality report is in `report/` and the GeoJSON in `geojson/`.
 
@@ -198,6 +226,7 @@ Keeping them apart means each can be installed, versioned and replaced on its ow
 |---|---|
 | **Sources** | Register the sources the agent found, with ratings and a computed reliability score. Fetch them within limits: public addresses only, `robots.txt`, size and time caps. Keep their text so evidence excerpts can be checked. |
 | **Collection** | Geocode and reverse geocode. Query OpenStreetMap features with structured tag filters (no raw Overpass QL) and building footprints. Import CSV, GeoJSON or JSON files. |
+| **Overture Maps** | Read places, buildings, road and other transportation segments and division areas by bbox from a pinned GeoParquet release. Retain GERS IDs, reported confidence and theme credits. |
 | **Preparation** | Normalise records. Merge records confirmed as one site (a shared site identifier or street address), keeping disagreeing values as conflicts; link sites of one organisation; mark look-alikes for review. Geocode records that have no location; public Nominatim is capped at 100 lookups per run. |
 | **Building matching** | By containment and proximity, with name and address agreement. Every match states its status, method, score, reasons and candidates. |
 | **Enrichment** | Count nearby features, find the polygons a record falls in, measure area, length and perimeter. |
@@ -206,21 +235,33 @@ Keeping them apart means each can be installed, versioned and replaced on its ow
 | **Pipelines** | Declarative YAML or JSON specs, checked in one pass. Runs in the background, with progress and cancellation. Checkpoints per stage: a failed or cancelled run resumes where it stopped, even with corrected parameters. |
 
 <details>
-<summary><b>The MCP server: 21 tools, 2 prompts and read-only resources</b></summary>
+<summary><b>The MCP server: 29 tools, 3 prompts and read-only resources</b></summary>
 <br>
 
 | Area | Tools |
 |---|---|
-| Sources | `register_source`, `fetch_source_data` |
+| Projects | `create_project_draft`, `answer_project_question`, `create_project`, `get_project`, `register_project_source`, `associate_source`, `acquire_source`, `get_acquisition_status` |
+| Sources | `register_source`, `fetch_source_data` (optional PDF text, page matches and table candidates) |
 | Geography | `geocode`, `reverse_geocode`, `geocode_records`, `search_osm_features`, `get_building_footprints` |
 | Records | `create_dataset`, `normalize_records`, `deduplicate_entities`, `match_building_footprints`, `enrich_records`, `score_confidence` |
 | Quality and export | `validate_dataset`, `generate_quality_report`, `export_geo_dataset` |
 | Pipelines | `create_geo_pipeline`, `run_geo_pipeline`, `get_pipeline_status`, `get_pipeline_results`, `cancel_geo_pipeline` |
 
-**Prompts:** `plan_geographic_dataset` and `audit_dataset_quality`.<br>
+**Prompts:** `plan_geographic_project`, `plan_geographic_dataset` and `audit_dataset_quality`.<br>
 **Resources:** a methodology guide, the stage registry, provider status, JSON Schemas, runs and datasets.
 
 </details>
+
+For guided intake and a pinned source, run `uv run geoproduct-mcp --group projects`.
+[Project onboarding](docs/onboarding.md#project-intake) covers the single-user workspace,
+draft lifetime, explicit approvals and status lookup. Acquisition produces a project
+artifact. Import into the dataset pipeline remains separate.
+
+Try [road coverage](examples/pipelines/road-coverage.yaml) offline with
+`uv run geoproduct run examples/pipelines/road-coverage.yaml`. It builds a
+100-metre corridor and tests a synthetic boundary. Derived shapes are estimates.
+[Limits and evidence](docs/architecture.md#derived-geometry) explain the local
+projection, required CRS and seam policy.
 
 ## Installation
 
@@ -325,10 +366,11 @@ The agent asks for your confirmation before more than 25 requests to an external
 
 ### With the CLI
 
-The four example pipelines run offline:
+The example pipelines run offline by default. The Overture example requires the optional extra.
 
 | Pipeline | Shows |
 |---|---|
+| [`overture-osm-crosscheck.yaml`](examples/pipelines/overture-osm-crosscheck.yaml) | Compare synthetic Overture places with OSM-style fixture records, match buildings and export with evidence |
 | [`hospitals.yaml`](examples/pipelines/hospitals.yaml) | A possible duplicate kept apart for review, building matches of every status, a quality gate |
 | [`commercial-buildings.yaml`](examples/pipelines/commercial-buildings.yaml) | Several queries combined, footprints in place of points, floor area, district lookup, CSV and GeoJSON |
 | [`transport.yaml`](examples/pipelines/transport.yaml) | Spatial rules: a stop far from any street is caught; a failing gate fixed by resuming with a new parameter |
@@ -384,7 +426,7 @@ flowchart LR
 - **Provenance.** A run records the spec, library versions, provider endpoints and data timestamps, and each stage's request count and cache hits. With the same provider data, a run gives the same output.
 
 <details>
-<summary><b>The 18 stages a pipeline can use</b></summary>
+<summary><b>The 31 stages a pipeline can use</b></summary>
 <br>
 
 | Step | Stages |
@@ -392,8 +434,11 @@ flowchart LR
 | Collect | `collect.features`, `collect.buildings`, `collect.file`, `collect.records` |
 | Prepare | `normalize.records`, `combine.records`, `resolve.deduplicate`, `geocode.records` |
 | Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` |
-| Check | `quality.confidence`, `validate.dataset`, `quality.gate`, `report.quality` |
-| Export | `export.geojson`, `export.csv` |
+| Raster enrichment | `enrich.raster_sample`, `enrich.zonal_stats` |
+| Travel estimates | `enrich.route`, `spatial.isochrone` |
+| Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` |
+| Check | `quality.confidence`, `validate.dataset`, `quality.gate`, `report.quality`, `report.diff` |
+| Export | `export.geojson`, `export.csv`, `export.geopackage`, `export.geoparquet`, `export.map_preview` |
 
 `uv run geoproduct stages` lists them, and `uv run geoproduct stage <name>` describes one with its options.
 
@@ -405,9 +450,12 @@ flowchart LR
 
 | Provider | Gives | Needs | Data licence |
 |---|---|---|---|
-| `fixture` | Everything, offline, over the synthetic Sample Town | Nothing | CC0 (synthetic) |
+| `fixture` | Geocoding, features and buildings over synthetic Sample Town | Nothing | CC0 (synthetic) |
 | `nominatim` | Geocoding and reverse geocoding | `GEOPRODUCT_USER_AGENT` for the public instance | ODbL 1.0 |
 | `overpass` | OpenStreetMap features and building footprints | `GEOPRODUCT_USER_AGENT` for the public instance | ODbL 1.0 |
+| `overture` | Features and building footprints | [Optional extra and reviewed catalogue](docs/configuration.md#overture-maps) | Per theme |
+| `stac` | Native cell samples and polygon statistics | [Raster extra and approved STAC service](docs/onboarding.md#raster-enrichment) | Operator-declared collection terms |
+| `routing` | Network distance, travel time and Valhalla contours | [Approved self-hosted graph](docs/onboarding.md#travel-estimates) | Operator-declared |
 | Files | Your own CSV, GeoJSON or JSON | An allowed folder | Whatever you state |
 | Web sources | Evidence the agent finds and fetches | Public addresses only | Each source's own terms |
 
@@ -417,6 +465,10 @@ flowchart LR
 - an identifying User-Agent, and caching.
 
 For volume, point the providers at your own instance.
+
+For network distance and travel time, [configure a self-hosted graph](docs/onboarding.md#travel-estimates).
+OSRM and Valhalla support point-to-destination estimates. Travel-time polygons
+require Valhalla. No public endpoint, live traffic guarantee or routing graph ships here.
 
 > [!IMPORTANT]
 > **Your datasets carry their sources' licences, not this project's.** Data from OpenStreetMap is under the ODbL, and publishing a dataset derived from it brings attribution and share-alike duties. Every export lists the licences and attribution of the sources it uses, so you can meet them. See [OpenStreetMap's copyright page](https://www.openstreetmap.org/copyright).
@@ -428,12 +480,15 @@ For volume, point the providers at your own instance.
   - Live Nominatim has been tested against the public service.
   - Live Overpass has been tested only against service-shaped mock responses; the opt-in live tests have not yet reached the public service.
   - Public instances are rate-limited and can be slow or unavailable.
-- **Providers.** Only OpenStreetMap services are built in. Overture Maps and commercial providers are not, and nothing loads third-party provider plug-ins yet.
-- **Exports.** GeoJSON and CSV only.
-- **Research.** PDF text is not extracted, so evidence excerpts from PDFs remain `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
+- **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Try the [offline demo](docs/configuration.md#overture-maps) or follow the [project guide](docs/configuration.md#project-acquisition-with-overture) for public scans, pinned local files and UTC update filters. Check rights for each release. Live requests may time out.
+- **Raster.** One pinned COG band per stage. Synthetic offline tests only. No mosaics, signed URLs or automatic scale conversion.
+- **Providers.** Commercial providers and third-party provider plug-in loading remain open.
+- **[Compare runs](docs/onboarding.md#compare-dataset-runs).** Track stable IDs, point displacement, field edits and building matches. Missing records may reflect coverage changes.
+- **Exports.** GeoJSON and CSV, plus pipeline GeoPackage and GeoParquet (optional `uv sync --locked --all-packages --extra parquet`). Deliver the latter two with their accompanying provenance and manifest files. See [vector export](docs/architecture.md#vector-export). The standalone HTML review map needs JavaScript and WebGL for full interaction.
+- **Research.** [Optional PDF extraction](docs/onboarding.md#pdf-evidence) checks quotes on individual pages and flags simple table candidates. No OCR. Scans without text stay `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
 - **Single user.** The HTTP transport has no authentication, so it serves only loopback addresses. One workspace belongs to one user. The guard against running a run twice works within one process only.
 - **Scale.** Datasets are held in memory, and a stage may output at most 100,000 records by default. That suits datasets of thousands to tens of thousands of records.
-- **Testing.** The skill has been evaluated on a few cases, which did not yet separate it from a capable agent without it.
+- **Testing.** Five [paired text trials](docs/evaluations.md#paired-effectiveness-protocol) scored 24/31 assertions without guidance and 31/31 with it. One pair per case and a blocked CLI case leave general effectiveness unproven.
 
 ## Documentation
 
@@ -444,7 +499,7 @@ For volume, point the providers at your own instance.
 | [docs/decisions.md](docs/decisions.md) | Build stages and the decisions taken, with reasons |
 | [docs/research.md](docs/research.md) | The research behind the design: related projects, libraries, providers and licensing |
 | [docs/releasing.md](docs/releasing.md) | Versioning and the release checklist |
-| [docs/evaluations.md](docs/evaluations.md) | Running the skill's test cases: roles, the reporting rule, provenance and grading |
+| [docs/evaluations.md](docs/evaluations.md) | Six paired cases, reporting and grading rules, observed results and limits |
 | [examples/](examples/README.md) | The example pipelines |
 | [skills/geoproduct-engineer/](skills/geoproduct-engineer/SKILL.md) | The Agent Skill |
 | [CHANGELOG.md](CHANGELOG.md) | Changes by version |

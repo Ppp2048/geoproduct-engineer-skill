@@ -1,5 +1,6 @@
 """Pipeline tools: checking a spec, background runs, confirmation, resume and cancel."""
 
+import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -63,6 +64,31 @@ def test_checking_a_spec_records_a_pending_run_with_its_plan(state: ServerState)
         "threshold": 25,
         "stages": [],
     }
+
+
+def test_overture_range_scans_need_confirmation(workspace: Workspace) -> None:
+    release = "2026-01-01.0"
+    env = {
+        **AGENT,
+        "GEOPRODUCT_OVERTURE_CATALOG": json.dumps(
+            {
+                "release": release,
+                "network": True,
+                "themes": {"places": {"licence": "CC0-1.0", "attribution": "Synthetic test"}},
+            }
+        ),
+    }
+    state = ServerState(workspace, env=env)
+    path = str(REPO_ROOT / "examples/pipelines/overture-osm-crosscheck.yaml")
+    offline = out(pipelines.create_geo_pipeline(state, spec_path=path))
+    assert not offline["estimate"]["needs_confirmation"]
+    live = out(pipelines.create_geo_pipeline(state, spec_path=path, params={"release": release}))
+    assert live["estimate"]["unbounded"] == ["places", "buildings"]
+    assert live["estimate"]["needs_confirmation"]
+    if state.providers.get("overture").info.configured:
+        with pytest.raises(GeoProductError) as exc:
+            pipelines.run_geo_pipeline(state, run_id=live["run_id"])
+        assert exc.value.code == ErrorCode.confirmation_required
 
 
 def test_a_run_finishes_in_the_background_and_its_outputs_are_datasets(
@@ -323,3 +349,135 @@ def test_unknown_runs_are_not_found(state: ServerState) -> None:
     with pytest.raises(GeoProductError) as caught:
         pipelines.get_pipeline_status(state, run_id="run_00000000000000000000000000")
     assert caught.value.code == ErrorCode.not_found
+
+
+def test_routing_confirmation_and_estimate(tmp_path: Path) -> None:
+    calls = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        calls.append(request.url.path)
+        return httpx2.Response(
+            200, json={"code": "Ok", "routes": [{"distance": 234, "duration": 44}]}
+        )
+
+    env = {
+        "GEOPRODUCT_ROUTING_" + k: v
+        for k, v in {
+            "URL": "https://graph.invalid",
+            "ENGINE": "osrm",
+            "PROFILE": "driving",
+            "DATA_VERSION": "v1",
+            "LICENCE": "fixture",
+            "ATTRIBUTION": "synthetic",
+        }.items()
+    }
+    ws = Workspace(tmp_path)
+    state = ServerState(
+        ws, providers=builtin_providers(ws, env, transport=httpx2.MockTransport(handler)), env=env
+    )
+    spec = {
+        "apiVersion": "geoproduct/v1",
+        "kind": "Pipeline",
+        "name": "route-demo",
+        "stages": [
+            {
+                "id": "origin",
+                "uses": "collect.records",
+                "with": {
+                    "records": [{"id": "p", "geometry": {"type": "Point", "coordinates": [0, 0]}}]
+                },
+            },
+            {
+                "id": "travel",
+                "uses": "enrich.route",
+                "input": "origin",
+                "with": {
+                    "crs": "EPSG:4326",
+                    "engine": "osrm",
+                    "profile": "driving",
+                    "data_version": "v1",
+                    "destination": [1, 0],
+                },
+            },
+        ],
+    }
+    preview = out(pipelines.create_geo_pipeline(state, spec=spec))
+    assert preview["estimate"]["network_calls"] == 100
+    run_id = preview["run_id"]
+    with pytest.raises(GeoProductError) as exc:
+        pipelines.run_geo_pipeline(state, run_id=run_id)
+    assert exc.value.code == ErrorCode.confirmation_required
+    assert calls == []
+    pipelines.run_geo_pipeline(state, run_id=run_id, confirm=True)
+    assert finish(state, run_id)["run"]["status"] == "succeeded"
+    assert len(calls) == 1
+    results = out(pipelines.get_pipeline_results(state, run_id=run_id))
+    stored = state.datasets.load(results["outputs"][-1]["dataset"]["dataset_id"])
+    assert isinstance(stored, stage_data.RecordSet)
+    attr = stored.records[0].attributes["route"]
+    assert attr.basis.value == "estimate"
+    assert isinstance(attr.value, dict)
+    assert attr.value["duration_s"] == 44
+    assert attr.evidence_ids[0] in {item.id for item in stored.evidence}
+
+
+def test_stac_even_small_reads_need_approval(tmp_path: Path) -> None:
+    env = {
+        "GEOPRODUCT_STAC_" + k: v
+        for k, v in {
+            "URL": "https://catalog.invalid",
+            "ASSET_ROOT": "https://images.invalid/data",
+            "COLLECTION": "demo",
+            "LICENCE": "CC0-1.0",
+            "ATTRIBUTION": "Synthetic",
+        }.items()
+    }
+
+    def reject(request: httpx2.Request) -> httpx2.Response:
+        pytest.fail("Unapproved raster access")
+
+    ws = Workspace(tmp_path)
+    providers = builtin_providers(ws, env, transport=httpx2.MockTransport(reject))
+    state = ServerState(ws, providers=providers, env=env)
+    spec = {
+        "apiVersion": "geoproduct/v1",
+        "kind": "Pipeline",
+        "name": "sample",
+        "stages": [
+            {
+                "id": "origin",
+                "uses": "collect.records",
+                "with": {
+                    "records": [{"id": "p", "geometry": {"type": "Point", "coordinates": [1, 2]}}]
+                },
+            },
+            {
+                "id": "values",
+                "uses": "enrich.raster_sample",
+                "input": "origin",
+                "with": {
+                    "crs": "EPSG:4326",
+                    "collection": "demo",
+                    "bbox": [0, 0, 3, 3],
+                    "start": "2025-01-01T00:00:00Z",
+                    "end": "2025-01-02T00:00:00Z",
+                    "item": "example",
+                    "asset": "dem",
+                    "max_pixels": 1,
+                    "max_bytes": 262144,
+                },
+            },
+        ],
+    }
+    preview = out(pipelines.create_geo_pipeline(state, spec=spec))
+    estimate = preview["estimate"]
+    assert estimate["network_calls"] == 2
+    assert estimate["needs_confirmation"]
+    assert "262144" in estimate["stages"][0]["note"]
+    with pytest.raises(GeoProductError) as exc:
+        pipelines.run_geo_pipeline(state, run_id=preview["run_id"])
+    if providers.describe("stac").configured:
+        assert exc.value.code == ErrorCode.confirmation_required
+    else:
+        assert exc.value.code == ErrorCode.auth_missing
+        assert "extra raster" in str(exc.value)

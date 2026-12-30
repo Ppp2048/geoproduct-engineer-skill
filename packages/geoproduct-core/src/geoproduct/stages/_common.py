@@ -30,16 +30,30 @@ FileName = Annotated[str, StringConstraints(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]
 SHARE_ALIKE = frozenset({"ODbL-1.0", "CC-BY-SA-2.0", "CC-BY-SA-3.0", "CC-BY-SA-4.0"})
 
 
+def provenance_index(data: RecordSet) -> tuple[dict[str, Source], dict[str, Evidence]]:
+    """Keep each identity unambiguous before lookup, provider use or export."""
+    sources = {s.id: s for s in data.sources}
+    evidence = {e.id: e for e in data.evidence}
+    if len(sources) != len(data.sources):
+        raise GeoProductError(ErrorCode.invalid_input, "Duplicate source id in input snapshot.")
+    if len(evidence) != len(data.evidence):
+        raise GeoProductError(ErrorCode.invalid_input, "Duplicate evidence id in input snapshot.")
+    return sources, evidence
+
+
 def provider_source(
     info: ProviderInfo, capability: str, query: Any, result: ProviderResult[Any]
 ) -> Source:
     """The source record for one provider query. Same query and data, same id."""
     query_json = query.model_dump(mode="json") if isinstance(query, BaseModel) else query
+    reference = info.endpoint or f"provider:{info.name}"
+    if info.name == "overture":
+        reference = f"overture:{result.data_timestamp}:{query.theme or 'places'}"
     return Source(
         id=short_id("src", info.name, capability, query_json, result.data_timestamp),
         title=f"{info.title}: {capability}",
         type=info.source_type,
-        url_or_ref=info.endpoint or f"provider:{info.name}",
+        url_or_ref=reference,
         publisher=info.title,
         licence=result.licence or info.licence,
         attribution=result.attribution or info.attribution,
@@ -56,7 +70,8 @@ def provider_use(info: ProviderInfo, results: Iterable[ProviderResult[Any]]) -> 
         requests=sum(r.request_count for r in results),
         cache_hits=sum(1 for r in results if r.from_cache),
         data_timestamp=next((r.data_timestamp for r in results if r.data_timestamp), None),
-        licence=info.licence,
+        licence=next((r.licence for r in results if r.licence), info.licence),
+        attribution=next((r.attribution for r in results if r.attribution), info.attribution),
     )
 
 
@@ -129,14 +144,22 @@ def licence_notices(sources: Iterable[Source]) -> list[LicenceNotice]:
     for licence in sorted(grouped):
         members = grouped[licence]
         attributions = sorted({s.attribution for s in members if s.attribution})
-        notices.append(
-            LicenceNotice(
-                licence=licence,
-                source_ids=[s.id for s in members],
-                attribution="; ".join(attributions)[:2000] if attributions else None,
-                share_alike=licence in SHARE_ALIKE,
+        combined = "; ".join(attributions)
+        # Several themes can carry the same licence and different mandatory credits.
+        # Split long notices at source boundaries instead of truncating the credits.
+        credits: dict[str | None, list[str]] = defaultdict(list)
+        for source in members:
+            credit = source.attribution if len(combined) > 2000 else combined or None
+            credits[credit].append(source.id)
+        for credit, source_ids in credits.items():
+            notices.append(
+                LicenceNotice(
+                    licence=licence,
+                    source_ids=source_ids,
+                    attribution=credit,
+                    share_alike=licence in SHARE_ALIKE,
+                )
             )
-        )
     return notices
 
 

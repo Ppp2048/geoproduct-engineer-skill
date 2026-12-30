@@ -56,9 +56,12 @@ Recorded terms are declarations, not legal advice.
 ## Phase 4 — Connectors and data acquisition
 
 **In progress.** Synthetic, project-local GeoJSON and USGS summary-feed connectors exist, including
-an opt-in live USGS smoke test; existing
-OSM providers belong to earlier pipeline workflows and are not automatically proven through the
-new project-acquisition contract. Depends on Phases 1–3 and Phase 5 validation boundaries.
+an opt-in live USGS smoke test. The optional Overture pipeline provider supports pinned
+GeoParquet with per-theme operator approval. Project acquisition also supports
+snapshot-pinned public Overture and local mirrors with whole-feature selection
+and optional contributor update windows. OSM remains a
+separate pipeline provider. Depends on Phases 1–3 and Phase 5
+validation boundaries.
 Completion requires capability discovery, policy and coverage checks, versioned source identity,
 bounded acquisition, authentication where needed, retries, pagination, cancellation, partial-failure
 handling and provenance. Evaluate Natural Earth, OSM, Overture, national/regional data, STAC,
@@ -69,7 +72,7 @@ tests and separate live evidence. Preserve deterministic offline fixtures.
 
 **Partially implemented.** The current project acquisition path supports WGS84 GeoJSON, structured
 QA and provenance, lifecycle records and limited legacy reassessment; existing pipeline stages
-also provide preparation and validation. Depends on Phases 1–4. Completion requires explicit
+also provide preparation, validation and GeoPackage and GeoParquet output. Depends on Phases 1–4. Completion requires explicit
 format support including GeoJSON, GeoPackage and GeoParquet where justified; coordinate and CRS
 validation/transformation, geometry and attribute checks, normalization, deduplication, AOI and
 coverage assessment, structured quality reports and reproducible lineage. Tests must cover invalid,
@@ -78,13 +81,16 @@ mixed-CRS and failure cases. Never silently repair, discard, clip or reproject.
 ## Phase 6 — Spatial analysis and geoprocessing
 
 **Partially implemented.** Existing stages include spatial enrichment, building matching and
-measurements; the complete analysis suite is unverified. Depends on validated Phase 5 data.
+measurements, plus 2D buffers, mask overlays, dissolve and proximity coverage.
+Self-hosted routing and Valhalla contours have offline contract tests.
+The complete analysis suite remains unverified. Depends on validated Phase 5 data.
 Completion requires tested spatial joins, buffers, overlays, distance/area, routing, suitability,
 indexing, terrain/hydrology, spatial SQL and scalable geometry operations with CRS and units explicit.
 
 ## Phase 7 — Raster and remote sensing
 
-**Not started** as an integrated project capability. Depends on Phases 3–5 and appropriate source
+**Partial.** STAC item selection, windowed point samples and zonal statistics have offline tests.
+Depends on Phases 3–5 and appropriate source
 rights. Completion requires bounded raster/STAC ingestion, Sentinel-2/Landsat and elevation
 workflows, reprojection/resampling, spectral indices, change detection, nodata handling, QA and
 provenance, demonstrated with reproducible offline fixtures.
@@ -97,6 +103,9 @@ evaluation, confidence and uncertainty, human review and conversion to geospatia
 AI output is evidence requiring verification, not ground truth.
 
 ## Phase 9 — Professional cartography
+
+The offline MapLibre dataset preview supports record review. Professional
+layout, labeling and print evaluation remain separate milestones.
 
 **Not started** as the intended rendering product. Depends on validated, provenance-bearing data
 from Phases 3–5. Completion requires interactive maps, styles, labels, legends, layouts, print
@@ -118,7 +127,8 @@ visualizations, tested for correct units, classification, uncertainty and access
 ## Phase 12 — MCP, skill and intelligent orchestration
 
 **Partially implemented.** A reusable skill and MCP server support earlier source, dataset and
-pipeline workflows; full project intake, connector and rendering orchestration is not established.
+pipeline workflows. Project intake and pinned acquisition now have a scoped MCP interface.
+Live connector verification and renderer orchestration remain open.
 Depends on stable contracts from Phases 1–11 as each capability is exposed. Completion requires
 small composable tools and end-to-end workflows, bounded permissions, progress/cancellation,
 checkpoint/recovery, project-scoped memory, compact retrieval and independent review. Sub-agents

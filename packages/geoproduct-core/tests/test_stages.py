@@ -349,7 +349,7 @@ def test_unknown_provider_lists_the_available_ones(env: Env) -> None:
     with pytest.raises(GeoProductError) as caught:
         env.run("collect.buildings", provider="nowhere", area=AREA)
     assert caught.value.code == ErrorCode.not_found
-    assert caught.value.error.details["available"] == ["fixture"]
+    assert caught.value.error.details["available"] == ["fixture", "overture"]
 
 
 # Preparation --------------------------------------------------------------------------------

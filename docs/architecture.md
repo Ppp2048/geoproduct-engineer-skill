@@ -28,6 +28,17 @@ topological parity, streaming and end-to-end acceleration remain unverified.
 
 ## Project acquisition addition
 
+The [Overture project connector](configuration.md#project-acquisition-with-overture)
+shares the metered public scan worker, operator catalogue and provider throttle.
+The project layer checks its own network policy, source snapshot, coverage and
+usage first. It stores the normalized provider response with the v3 artifact,
+selects whole features by the project's AOI rules, and uses the same evidence,
+QA, operation locks and journaled publication as existing connectors. Replay
+requires neither current operator settings nor an available public release.
+The offline variant verifies a private copy against a project snapshot digest
+inside the scan worker. Both variants can replay an explicit contributor update
+window from captured metadata. This is independent of source coverage dates.
+
 The project acquisition APIs include a built-in `local-geojson/1` connector for user-provided,
 snapshot-pinned project files. The source registry supplies declared terms, coverage, CRS,
 project-relative location and input digest. Policy checks precede file reading; validated WGS84
@@ -108,7 +119,7 @@ flowchart LR
   M --> C["Core library<br>geoproduct-core"]
   CLI["CLI / Python API"] --> C
   C --> E["Pipeline engine"]
-  C --> P["Providers<br>Nominatim · Overpass · files · fixtures<br>(Overture planned)"]
+  C --> P["Providers<br>Nominatim · Overpass · files · fixtures · Overture"]
   E --> R[("Workspace<br>sources · datasets · runs · cache")]
 ```
 
@@ -168,7 +179,7 @@ The PRD suggested three separate packages (`core`, `schemas`, `providers`). They
 | Distribution | Dependencies |
 |---|---|
 | Core | `pydantic`, `shapely`, `rapidfuzz`, `pyyaml`, `numpy`, `httpx2` and `httpcore2` (decision 33). `pyproj` only when a stage needs a projected CRS (decision 20). |
-| Core extras | `[gpkg]` adds `pyogrio`; `[overture]` adds `overturemaps` |
+| Core extras | `[gpkg]` adds `pyogrio`; `[overture]` adds DuckDB with packaged spatial and httpfs extensions and fsspec for metered reads |
 | MCP server | `geoproduct-core` (same version) and `mcp>=2.3,<3` |
 
 Python ≥ 3.12. CI runs on 3.12, 3.13 and 3.14, on Linux, Windows and macOS.
@@ -235,7 +246,7 @@ stages:
     input: scored
 ```
 
-The four runnable examples are in `examples/pipelines/`.
+The runnable examples are in `examples/pipelines/`.
 
 **Registry.** Each stage is a plain function registered with the `@stage` decorator, which declares:
 - a name and a version;
@@ -249,11 +260,14 @@ The function receives `(ctx, input, params)` and returns a `StageResult` with th
 
 | Group | Built | Planned |
 |---|---|---|
-| Collect | `collect.records` (agent-supplied), `collect.file` (CSV, GeoJSON, JSON), `collect.features`, `collect.buildings` (any provider with that capability) | GeoPackage in `collect.file` (extra); Overture through a provider (extra) |
+| Collect | `collect.records` (agent-supplied), `collect.file` (CSV, GeoJSON, JSON), `collect.features`, `collect.buildings` (any provider with that capability) | GeoPackage in `collect.file` (extra) |
 | Prepare | `combine.records`, `normalize.records`, `resolve.deduplicate`, `geocode.records` | |
-| Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` (area, length, perimeter) | Distance and buffer measures |
+| Match and enrich | `match.buildings`, `enrich.nearby`, `enrich.within`, `enrich.measure` (area, length, perimeter) | Network distance |
+| Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` | Grouped dissolve |
+| Raster enrichment | `enrich.raster_sample`, `enrich.zonal_stats` | One selected COG, offline verification |
+| Network travel | `enrich.route`, `spatial.isochrone` | Live engine validation |
 | Quality | `quality.confidence` (per record), `validate.dataset` (dataset score and findings), `quality.gate` | |
-| Output | `export.geojson` (with a dataset manifest), `export.csv`, `report.quality` (Markdown and JSON) | `export.json`, `export.gpkg` (extra) |
+| Output | `export.geojson` (with a dataset manifest), `export.csv`, `export.geopackage`, `export.geoparquet`, `export.map_preview`, `report.quality`, `report.diff` (Markdown and JSON) | `export.json` |
 
 Source evaluation needs no stage: the agent's ratings travel on each `Source`, and the score is derived from them (decision 15). The `register_source` tool records them.
 
@@ -298,7 +312,7 @@ cache/http/<provider>/       # cached provider responses
 **Entity resolution** (`resolve.deduplicate`):
 1. **Normalise names and addresses:** case, accents, punctuation, legal suffixes, common abbreviations, plus configurable alias lists.
 2. **Block** candidate pairs by spatial grid cell and name token, to avoid comparing every pair.
-3. **Score each pair** with RapidFuzz token similarity, distance and shared identifiers. Each identifier value is **site-level** (it names one physical establishment: the keys in `site_keys`, none by default, register codes added per dataset), **organisation-level** (shared by an organisation's sites: `organisation_keys`, default website, phone, email, brand:wikidata, operator:wikidata) or of **unknown meaning**. A `wikidata` item is classified item by item: site-level if listed in `wikidata_sites`, organisation-level if listed in `wikidata_organisations` or given by any record as its brand or operator, unknown otherwise. A site-level or unknown value found on records shown to be distinct sites (farther apart than the distance threshold, at different addresses, or with different site identifiers) is treated as organisation-level. Fields with several values are split and compared value by value. Phone numbers match only when every digit does, after dropping extensions; an international against a national form is unclear and neither confirms nor contradicts.
+3. **Score each pair** with RapidFuzz token similarity, distance and shared identifiers. Each identifier value is **site-level** (it names one physical establishment: the keys in `site_keys`, GERS by default, register codes added per dataset), **organisation-level** (shared by an organisation's sites: `organisation_keys`, default website, phone, email, brand:wikidata, operator:wikidata) or of **unknown meaning**. A `wikidata` item is classified item by item: site-level if listed in `wikidata_sites`, organisation-level if listed in `wikidata_organisations` or given by any record as its brand or operator, unknown otherwise. A site-level or unknown value found on records shown to be distinct sites (farther apart than the distance threshold, at different addresses, or with different site identifiers) is treated as organisation-level. Fields with several values are split and compared value by value. Phone numbers match only when every digit does, after dropping extensions; an international against a national form is unclear and neither confirms nor contradicts.
 4. **Decide each pair:** a duplicate only when site-level evidence (a shared site identifier, or a similar name at an agreeing street address with a house number) confirms it, the names fit, the two are within the distance threshold, and no site-level identifier, Wikidata item of unknown meaning or address differs. Organisation-level evidence never merges on its own, and a differing organisation-level value never blocks a merge: it is kept as a second value or a conflict. A shared Wikidata item of unknown meaning links records like organisation-level evidence. A look-alike that does not merge is a possible duplicate: both records stay, each marked in its `limitations` with the reason.
 5. **Group** so that every pair in a group is a duplicate, strongest link first; records are never chained together through a third.
 
@@ -344,17 +358,19 @@ The levels are: high ≥ 0.75, medium ≥ 0.5, low ≥ 0.25. A record without ge
   - `overpass`: features and building footprints. Structured tag filters are compiled to Overpass QL; raw QL is never accepted. Areas are a bbox (split at the antimeridian), a radius or a polygon; a polygon with more than 1,000 points is queried by its bbox and filtered locally. One query at a time. A response that reports a server-side error or timeout in its `remark` is refused rather than used as a partial answer (decision 36). One result more than the limit is requested, to detect truncation.
   - OpenStreetMap conversion (`providers/osm.py`): elements become records (`osm:node/…`, `osm:way/…`, `osm:relation/…`) or footprints (provider `osm`, decision 37). Ways and multipolygon relations become polygons; tags are kept as facts; licence ODbL-1.0, attribution "© OpenStreetMap contributors".
   - Local files are not a provider: `collect.file` and `create_dataset` read them.
-  - *Planned:* `overture`, as an extra, always limited to a bbox.
+  - `overture` uses a pinned release and WGS84 bbox. See [configuration](configuration.md#overture-maps).
 - **Configuration.** Environment variables only; see [configuration.md](configuration.md). Endpoint URLs may not carry credentials, queries or fragments, and the public instances are recognised by host (decision 40). No built-in provider needs a secret.
 
 ## 7. MCP server
 
 **Transports.** stdio by default (`geoproduct-mcp`), or Streamable HTTP with `--http` on a loopback address only, `127.0.0.1` by default, because the server has no authentication (decision 42). Whatever loopback address it serves, a request whose `Host` or `Origin` header names another address is refused, which blocks DNS rebinding (decision 75). The SDK negotiates protocol versions from 2024-11-05 to 2026-07-28. All state lives in the workspace behind server-issued ids (`source_id`, `dataset_id`, `run_id`), so no MCP session state is needed. Large data never travels through the model's context: tools take and return handles plus small previews.
 
-**Tools.** The PRD proposed 25; overlapping ones are merged into 20 (decision 38). Stage F added `geocode_records` (decision 55), making 21.
+**Tools.** The PRD proposed 25; overlapping ones are merged into 20 (decision 38). Stage F added `geocode_records` (decision 55), bringing the original groups to 21. The projects group adds eight for 29 total.
 
 | Group | Tool | Notes |
 |---|---|---|
+| Projects | `create_project_draft`, `answer_project_question`, `create_project`, `get_project` | Resolve assumptions and confirm the draft revision before creation. |
+| | `register_project_source`, `associate_source`, `acquire_source`, `get_acquisition_status` | Pin a source snapshot. Acquisition requires policy checks and explicit confirmation for network use. |
 | Sources | `register_source` | Records a source the agent found, with the agent's ratings, and computes its score. Registering the same URL again updates it in place. Replaces `research_sources`, because the server does not research. |
 | | `fetch_source_data` | Fetches a registered URL or file within limits (public addresses only, `robots.txt`, content types, size and time). Stores the content, its SHA-256 and its text, so evidence excerpts can be checked. |
 | Geography | `geocode` | Forward geocoding: candidates with location kind and precision, plus attribution. Also covers `search_places`. |
@@ -382,7 +398,7 @@ The levels are: high ≥ 0.75, medium ≥ 0.5, low ≥ 0.25. A record without ge
 - **Errors.** An error result (`isError`) carries `structuredContent.error` in the `GeoError` shape and the text `code: message`. Validation problems are listed without echoing the input values.
 - **Annotations.** Every tool sets the read-only and open-world hints; tools that write are marked not destructive, and `cancel_geo_pipeline` idempotent.
 - **Progress and cancellation.** Blocking work runs in a worker thread. Progress is forwarded to the client at most twice a second. A cancelled request sets the work's cancel flag, which stages check between items; a provider request already in flight finishes or times out first. The worker thread is abandoned, not stopped, so tools check the flag again just before storing anything: a cancelled call keeps nothing (decision 77).
-- **Confirmation.** `run_geo_pipeline` estimates external requests: one per `collect.features` or `collect.buildings` stage, and the provider's largest batch for `geocode.records` (100 on public Nominatim). A stage whose provider sets no limit is counted as unbounded. Above 25 requests, or with anything unbounded, the call needs `confirm: true`; otherwise it fails with `confirmation_required`, and the run stays pending with its id and the estimate in the error (decision 43). `geocode_records` applies the same threshold to the records it would look up (decision 55).
+- **Confirmation.** `run_geo_pipeline` estimates external requests: one per `collect.features` or `collect.buildings` stage, and the provider's largest batch for `geocode.records` (100 on public Nominatim) and each routing stage (100 origins). A stage whose provider sets no limit is counted as unbounded. For any STAC stage, above 25 requests, or with anything unbounded, the call needs `confirm: true`; otherwise it fails with `confirmation_required`, and the run stays pending with its id and the estimate in the error (decision 43). `geocode_records` applies the same threshold to the records it would look up (decision 55).
 - **Background runs.** Pipelines run on daemon threads in the server process. If the server stops, the run still says `running` but `get_pipeline_status` reports `active: false`; resume it with `run_geo_pipeline`.
 
 **Resources.**
@@ -396,7 +412,7 @@ The levels are: high ≥ 0.75, medium ≥ 0.5, low ≥ 0.25. A record without ge
 | `geoproduct://runs/{run_id}` | A run record and its event log |
 | `geoproduct://datasets/{dataset_id}` | A dataset's description and files |
 
-**Prompts.** `plan_geographic_dataset` and `audit_dataset_quality`, as templates for clients that don't support skills.
+**Prompts.** The default server includes `plan_geographic_dataset`, `audit_dataset_quality` and `plan_geographic_project`. A scoped server omits the first two and offers project planning only when projects are enabled.
 
 ## 8. Agent Skill
 
@@ -425,10 +441,11 @@ The skill teaches an agent to research, build and check geographic datasets: how
 - **`scripts/`**, standard library only, JSON on stdout, exit codes 0, 1 and 2:
   - `check_dataset.py` checks a GeoJSON or CSV file. It looks for out-of-range or projected coordinates, points at 0, 0, swapped coordinates, points outside the area, duplicate ids and positions, open or short rings, low precision, facts without evidence, and a `crs` member;
   - `score_source.py` computes a source's score and tier with the server's weights.
-- **`evals/`**: three test cases in the layout `claude plugin eval` reads, each with a prompt, an expected outcome and graders. They cover:
+- **`evals/`**: six paired cases in the plugin evaluation layout, each with a prompt, an expected outcome and graders. They cover:
   - an offline CLI run on Sample Town;
   - a plan made without tools;
-  - an audit of a CSV with known errors.
+  - an audit of a CSV with known errors;
+  - synthetic Overture release, PDF evidence and buffer reviews.
 
   [evaluations.md](evaluations.md) says how to run them by hand: run agents return reports as text, the orchestrator saves them and records who produced and saved each file, and a refused action is reported, never worked around.
 - **Checked by tests** (`tests/skill/`):
@@ -454,7 +471,7 @@ The skill teaches an agent to research, build and check geographic datasets: how
 | Unit | Coordinates, CRS, geometry, normalisation, similarity, clustering, matching, confidence, stage contracts, errors, HTTP throttle, cache and retries, Overpass query building, OSM conversion, address checks for fetching |
 | Integration | Providers against service-shaped responses from a mock transport (no network); the run store and resume; exports; every MCP tool called directly; the server through the SDK's in-process client (schemas, errors, resources, prompts, cancellation) |
 | Skill | `tests/skill/`: the specification's frontmatter rules, links, banned names; tools, prompts, parameters, stages, checks and error codes named in the skill exist; its YAML examples compile; its scripts agree with the server. Behaviour is evaluated with the cases in `evals/`. |
-| End-to-end | The four example pipelines on the fictional sample town, through the CLI (`packages/geoproduct-core/tests/test_examples.py`) and through the MCP pipeline tools. `tests/e2e/` runs a whole research workflow through the MCP client, from registering sources to a reloaded export, against mock services, and checks the export against ground truth, the published schemas and the skill's `check_dataset.py`. |
+| End-to-end | Example pipelines on the fictional sample town, through the CLI (`packages/geoproduct-core/tests/test_examples.py`) and through the MCP pipeline tools. `tests/e2e/` runs a whole research workflow through the MCP client, from registering sources to a reloaded export, against mock services, and checks the export against ground truth, the published schemas and the skill's `check_dataset.py`. |
 | Reliability | Missing coordinates, invalid geometries, duplicates, conflicting sources, provider failures and 429 responses, partial Overpass answers, an interrupted run then resumed, a process killed mid-stage and resumed by another, a provider outage then resumed, cancellation, missing User-Agent, invalid specs, private addresses and redirects |
 | Live | `tests/live/`: geocoding, reverse geocoding, features and buildings against the public Nominatim and Overpass (four requests). Marked `live`; they run only with `GEOPRODUCT_LIVE_TESTS=1` and `GEOPRODUCT_USER_AGENT`, never in default CI. |
 
@@ -463,3 +480,251 @@ The skill teaches an agent to research, build and check geographic datasets: how
 - **HTTP client.** Decided in Stage B: `httpx2`, so the server has one HTTP stack (decision 11). Stage D also uses `httpcore2` directly, for the address check on fetching (decision 33).
 - **SDK details.** Checked in Stage D against `mcp` 2.3.0: tool annotations, output schemas (`Annotated[CallToolResult, Model]`), progress, and the in-process `Client` used by the tests all work as documented.
 - **Sample data.** Decided in Stage C: "Sample Town" is generated in code around 0.002°, 0.002° (open sea off the coast of Africa). It has 60 buildings, 15 points of interest, streets, a park and two districts. It is licensed CC0 and every result says "Not a real place".
+
+## Host boundary
+
+[Onboarding](onboarding.md) separates host interpretation from a deterministic
+planner. Diagnostics observe executable presence. The host supplies discovered
+tools and confirmed constraints. Only explicit subcommands sync a local environment,
+create a new project configuration, run a fixture or inspect a local file. The
+planner has no shell execution path for task text. Existing QA and project
+validation retain authority.
+
+## Project operations over MCP
+
+The checkout planner loads the standard-library-only core routing module before installation.
+The project prompt calls the same function with tools from selected groups. Plans carry no
+permissions. Each single-user server holds up to 128 open drafts under a lock. Answering
+increments the revision. Creation consumes a completed draft after explicit confirmation.
+Persisted projects live under workspace/projects and immutable registrations under
+workspace/project-sources. IDs replace client filesystem paths, even when additional
+allowed directories are configured. Project-relative local files use the core path guard.
+The workspace must be private to its operator. This does not isolate hostile local writers.
+
+Acquisition runs in the existing cancellable tool worker and delegates policy, locks, QA,
+publication and replay to core. Query by request ID after completion or interruption.
+Status reads may wait for an operation lock. They inspect lifecycle records without
+performing recovery or independently validating artifact bytes. There is no background
+scheduler, remote tenant isolation or automatic dataset conversion.
+
+## PDF evidence boundary
+
+The optional pypdf import occurs inside PDF extraction. Production HTTP responses
+and workspace-authorized local PDF files use the supervised fetch worker. Admission,
+reading, parsing and result receipt share the default 30-second fetch budget.
+The 20 MiB input cap is enforced before parsing. Further limits are 500 pages,
+2 million extracted characters and 5,000 candidate rows. These are output limits,
+not hard limits on parser memory. Workspace path authorization and journaled disk
+publication sit outside the worker deadline. The trusted offline mock stays in-process.
+
+One publication includes content.pdf, text.txt, fetch.json and source.json.
+Form feeds separate pages, including empty pages. Image-only documents replace
+prior text with an empty file. The metadata stores source and text digests, parser
+name and version, page count and candidate tables. A table requires consecutive
+lines with the same 2 to 32 columns separated by tabs, repeated spaces or pipes.
+Positioned cells, complex layouts and reading order can be missed or misread.
+
+Excerpt checks verify stored PDF and text digests, then search each page using
+the HTML normalization. The first matching page is one-based. This verifies
+text presence only. The single-user workspace remains trusted. Hashes do not
+authenticate coordinated changes to records and files. Readers lack snapshot
+isolation during a refresh. Re-fetch legacy PDFs to generate this evidence.
+
+## Derived geometry
+
+All five stages require a records layer and an explicit `crs: EPSG:4326` declaration
+(longitude, latitude). This is the caller's assertion. Check source metadata before
+declaring it. Coordinates alone cannot prove the CRS. Invalid topology, missing
+locations, unclosed rings, duplicate IDs within a layer, 3D inputs and empty layers
+fail the stage. No new dependency or remote call is involved.
+
+- Buffer produces one shape per input. Coverage unions the projected inputs and
+  applies the same radius to the combined shape. These are straight-line proximity
+  estimates. The local equirectangular projection uses the first vertex of the
+  feature (first layer vertex for coverage), the recorded mean Earth radius and
+  16 segments per quadrant. Require a centre within 80 degrees of the equator,
+  a positive distance of at most 10,000 metres and at most 50 km on either axis
+  from the centre including the buffer. Accuracy varies with latitude and extent.
+- Intersection and difference use the union of a polygonal records mask with
+  its own required `mask_crs: EPSG:4326`. Boundary contacts may yield points or
+  lines. Empty results are recorded in rejects.jsonl with the input ID.
+  Dissolve unions the entire layer without grouping. These operations use GEOS
+  planar topology in the WGS84 coordinate plane.
+- Use already split antimeridian inputs or explicitly choose
+  `antimeridian_mode: shortest-path/v3` for uncut crossings. The existing bounded
+  normalizer rejects ambiguous edges and unsupported topology. Overlays use split
+  parts in the coordinate plane. Opposite seam edges are distinct planar boundaries.
+  For a local buffer, reunite projected parts before buffering and split generated
+  polygons in metres before wrapping. Verify area and footprint preservation.
+  Normalization limits apply, including 2,048 components per input layer,
+  2,048 positions per atomic input and 100,000 input positions. Intermediate GEOS
+  operations are in memory and cancellation is cooperative between calls.
+- Outputs are new unresolved records. Keep the original stages for descriptive
+  attributes, discrepancies and quality judgements. Derived shapes inherit source
+  and evidence lists, never the subject's building match or confidence. The
+  location and geometry_derivation attribute carry estimate labels. Calculation
+  evidence records the method, parameters, layer hashes, GEOS version and metric
+  projection where used. Use GeoJSON with provenance for delivery.
+
+## Network travel
+
+The routing descriptor has no default endpoint. Only operator configuration
+selects the graph. Query parameters pin engine, profile and operator data
+version. Use a new run for a changed graph. HTTP cache namespaces include the
+configuration hash. The shared client disables environment proxies for routing,
+does not follow redirects, limits responses to 2,000,000 bytes and uses one
+concurrent slot at two requests per second per registry. Existing HTTP retry
+and timeout policy applies. Cancellation is checked between calls. The stage
+limit of 100 origins and MCP estimates count queries before retries.
+
+Validate all point origins before sending any. OSRM returns metres and seconds.
+Valhalla must identify kilometres before conversion to metres. Only a matching
+time contour in valid 2D polygonal GeoJSON is accepted. Disconnected polygons
+become one MultiPolygon. Reject crossings requiring cuts, invalid topology
+and over-budget geometry under the existing v3 limits. No snapping correction,
+interpolation or geometric fallback is performed by the client.
+
+Retain the operator's attribution and licence and attach the request, input
+and result digests and any OSRM data_version to estimate evidence. Operator
+declarations cannot prove rights, graph content or freshness. See the
+[OSRM API](https://project-osrm.org/docs/v5.24.0/api/),
+[Valhalla API](https://github.com/valhalla/valhalla/tree/master/docs/docs/api)
+and [contour serializer](https://github.com/valhalla/valhalla/blob/master/src/tyr/isochrone_serializer.cc).
+
+## Raster input
+
+The operator approves one HTTPS STAC root, asset path prefix, collection,
+licence and attribution. The pipeline selects an item and asset by ID.
+A GET to /search requests bbox, UTC interval and collection. Refuse pagination,
+ambiguous matches, conflicting licence declarations, missing instant or geometry,
+incomplete footprint coverage and unsafe hrefs. The operator must independently
+verify rights and restrict endpoint access. The application does not authenticate
+metadata, enforce DNS pinning for these trusted roots or infer redistribution rights.
+
+The shared client disables redirects and environment proxies for STAC and uses
+one slot at five requests per second per registry. Search has a separate
+1,000,000-byte response cap. Raw catalogues may contain unrelated signed URLs
+and are never cached to disk. Each stage caches 256 KiB asset pages in memory.
+Require 206, exact Content-Range and identity encoding. Check a strong ETag and
+total size on each page and send If-Match after the first. Never follow asset
+links outside the configured prefix. Only plain TIFF paths are accepted.
+
+Rasterio opens a synthetic filename with a seekable Python callback restricted
+to that asset and the GTiff driver. A failed read latches the error across
+native callbacks and invalidates the entire stage. Disable auxiliary metadata
+and directory listings. Require GDAL-recognized COG layout, north-up affine
+grid, EPSG:4326 or EPSG:3857, blocks up to 1024 per axis and 1-16 bands.
+Use native windows. For Web Mercator map the input bounds to metres and
+transform cell centres back to longitude and latitude for polygon tests.
+Use already split geometry and one non-wrapping bbox. No clipping.
+
+Sample the containing pixel. A point on the east or south grid edge is outside.
+For polygons use centres inside or on the boundary, excluding holes' interiors.
+Report unweighted raw min, max, mean, valid and missing counts. Respect the
+band mask and nodata value. Exclude no-data cells and distinguish no centres
+from all missing. Scale, offset and unit are metadata only. Keep the selected
+href, item hash, observation time, ETag, read window, transform, request and
+estimate evidence. ETags are version validators, not content hashes.
+
+[Budget settings](onboarding.md#raster-enrichment) apply per stage attempt.
+Count requested window pixels including repeated or masked cells and asset
+response bytes including metadata. This cannot bound native decoder memory,
+internal block expansion, network framing or elapsed time. Cancellation is
+cooperative between reads. Use trusted imagery sources. No native sandbox.
+Start a fresh run to refresh a completed stage.
+
+## HTML review maps
+
+A retry-unsafe output stage validates two-dimensional WGS84 records with the
+existing v3 checks and publishes through the ordinary file coordinator. The
+map rejects uncut crossings, invalid topology and latitudes outside Web Mercator.
+Records without positions stay in the list. V3 geometry budgets apply alongside
+limits of 10,000 records and 16 MiB of encoded review data. The stage keeps
+only reviewed fields, referenced evidence and source metadata. Derived
+geometry previews distinguish the calculation citation from its immediate
+input location citations. Review both for sensitive information before sharing. Source references,
+coordinates, notes and excerpts can still be sensitive.
+
+Data is inert JSON with escaped markup. Render user text through DOM text nodes.
+Script hashes restrict execution. By default the page disallows external
+connections. The optional raster source accepts only an operator-declared
+HTTPS XYZ template with credits. A reader must approve sending the viewed
+area. Tile fetches omit credentials and referrers and reject redirects.
+Turning tiles off removes that layer. It cannot retract earlier requests.
+
+The core wheel ships gzip copies of the dist JS and CSS from
+[maplibre-gl 5.24.2](https://www.npmjs.com/package/maplibre-gl/v/5.24.2).
+The npm tarball SHA-256 is
+`9acd4870b0f816917054f45f2a8bf9525712a04bd3c1f75ed1c48a8ec0d1c00b`.
+For updates verify the tarball, compress both dist files with gzip mtime zero,
+retain dist/LICENSE.txt, update NOTICE and rerun browser and wheel checks.
+The exported script omits the external source map directive. No Node runtime
+or remote script is required. Client-side hashes do not authenticate a
+tampered HTML file. Only open trusted files.
+
+## Snapshot identity at delivery
+
+Routing, raster enrichment, binary vector exports and change reports reject
+duplicate source or evidence IDs within one snapshot before provider lookup
+or publication. Resolve duplicates upstream. Separate snapshots may reuse
+IDs. Binary exports also reject duplicate record IDs. These checks do not
+verify that an assertion is true or all referenced evidence exists.
+
+## Vector export
+
+Append one or both stages to a pipeline with a records stage named `checked`.
+
+```yaml
+- id: gis
+  uses: export.geopackage
+  input: checked
+  with: {name: sites}
+- id: analytics
+  uses: export.geoparquet
+  input: checked
+  with: {name: sites}
+```
+
+GeoPackage uses SQLite (layer `records`, EPSG:4326). GeoParquet 1.1 uses
+DuckDB with its built-in Parquet writer (`uv sync --locked --all-packages --extra parquet`).
+No spatial extension download. Both carry longitude/latitude WKB, optional Z,
+nullable geometry, record_id, name, status and record_json. Geometry must
+round-trip without repair. Missing locations remain null.
+
+Keep `sites.gpkg` or `sites.parquet` with the matching
+`.provenance.json` and `.manifest.json` appended to the full filename.
+Check both SHA-256 hashes against a trusted manifest before use. Decode
+record_json, restore geometry from WKB and join evidence by ID to the
+sidecar, then sources by source_id. The existing pipeline publication and
+copy_to rules apply. The direct MCP dataset export tool is unchanged.
+
+Native writers use private scratch space. GeoParquet inserts batches of
+1,024 rows with one DuckDB thread and a 512 MB buffer setting. Neither
+bounds process memory. The input and finished file still fit in memory.
+Cancellation is cooperative between records and before publication.
+
+## Record snapshot comparison
+
+`report.diff` takes the new records as input and a typed baseline stage
+reference. Both dependencies participate in checkpoint reuse. The existing
+output publisher delivers Markdown and JSON together. The read-only CLI
+uses the same comparison over saved successful runs. It checks run and stage
+identity, checkpoint fingerprint, output filenames, hashes and record count.
+Pipeline reports name both stage IDs, the report stage and the run. The CLI
+also checks that the saved stage operation and counts agree with the manifest.
+Use a trusted, quiescent workspace. Checksums do not authenticate a replaced
+manifest or freeze concurrent filesystem edits.
+
+The version 1 report indexes exact, unique record IDs in memory. Added and
+removed lists are sorted. Changed records count once overall and once per
+applicable category. Compare nested attributes including evidence IDs and
+basis, and other record fields including the full building match. Missing
+matches differ from explicit no-match decisions. Source credits travel with
+the report. Changes to source or evidence tables alone are outside the
+record comparison. Retain both originals for verification.
+
+Movement is horizontal point-to-point haversine distance in metres with
+longitude wrapping. Missing geometry, altitude-only differences and non-point
+edits are geometry changes without invented displacement. No matching by
+proximity, coordinate tolerance, relocation inference or closure inference.
+Reports may contain sensitive old values. Apply both datasets' restrictions.

@@ -1,6 +1,14 @@
 # Pipeline construction and execution
 
+If the user needs a persistent project, finish intake and verify the acquisition status before planning a separate dataset pipeline.
+
 A pipeline is a declarative spec of registered stages. It runs in the background, checkpoints every stage, retries what is safe to retry, resumes after failures, and leaves a run record that shows how the data was made. Write one when work will be repeated, is long, or must be reproducible.
+
+For an Overture and OSM cross-check, constrain both inputs to the same feature class
+and bbox. Pin the Overture release and verify theme terms. Use `combine.records` then
+`resolve.deduplicate`. Set `same_category: false` only after verifying equivalent
+categories across taxonomies. Review possible duplicates and conflicting site IDs.
+Use `collect.buildings` with the same release for `match.buildings`.
 
 ## Steps
 
@@ -93,3 +101,11 @@ Add `--allow <folder>` when the spec reads a file outside the workspace, and `--
 ## Without the server
 
 Write and hand over the spec anyway; it is the most useful thing to leave behind. Say it has not been checked, and name the command that checks it: `geoproduct plan spec.yaml`.
+
+For GIS delivery use `export.geopackage`. For columnar analytics use
+`export.geoparquet` after checking DuckDB availability. Keep the manifest
+and provenance beside the data. Verify hashes before handing off.
+
+For repeat surveys confirm comparable coverage and stable IDs. Use
+`report.diff` with the current records as input and the older records
+as `baseline: {stage: previous}`. Inspect rejects from both stages first.

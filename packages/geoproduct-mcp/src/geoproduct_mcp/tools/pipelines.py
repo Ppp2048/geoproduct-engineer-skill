@@ -36,6 +36,10 @@ STAGE_CAPABILITY = {
     "collect.features": Capability.features,
     "collect.buildings": Capability.buildings,
     "geocode.records": Capability.geocode,
+    "enrich.raster_sample": Capability.raster,
+    "enrich.zonal_stats": Capability.raster,
+    "enrich.route": Capability.route,
+    "spatial.isochrone": Capability.isochrone,
 }
 
 
@@ -125,16 +129,37 @@ def estimate(
         name = getattr(planned.params, "provider", None)
         if planned.id in skip or not isinstance(name, str):
             continue
-        provider = state.providers.get(name)
-        info = provider.info
+        info = state.providers.describe(name)
         if not info.configured:
             note = f"Stage '{planned.id}': provider '{name}' is not configured."
             warnings.append(f"{note} {info.status_note or ''}".strip())
         if not info.network:
             continue
         uses = planned.definition.name
-        if uses in ONE_REQUEST_STAGES:
+        if name == "overture":
+            if getattr(planned.params, "release", None) == "sample-town-v1":
+                continue
+            calls, limit, note = None, None, "Overture release scan uses multiple range requests"
+        elif uses in ONE_REQUEST_STAGES:
             calls, limit, note = 1, None, "one query for the whole area"
+        elif uses in {"enrich.raster_sample", "enrich.zonal_stats"}:
+            from geoproduct.providers.stac_settings import PAGE, RasterQuery
+
+            params = planned.params
+            assert isinstance(params, RasterQuery)
+            size = params.max_bytes
+            pixels = params.max_pixels
+            calls, limit, note = (
+                None,
+                1 + (size + PAGE - 1) // PAGE,
+                f"STAC search plus up to {size} asset bytes and {pixels} window pixels",
+            )
+        elif uses in {"enrich.route", "spatial.isochrone"}:
+            calls, limit, note = (
+                None,
+                info.policy.max_batch,
+                "one query per origin before cache and retries",
+            )
         elif uses == "geocode.records":
             calls, limit = None, info.policy.max_batch
             note = "one request per record without a location"
@@ -158,7 +183,9 @@ def estimate(
         CallEstimate(
             network_calls=total,
             unbounded=unbounded,
-            needs_confirmation=bool(unbounded) or total > CONFIRM_ABOVE_CALLS,
+            needs_confirmation=bool(unbounded)
+            or total > CONFIRM_ABOVE_CALLS
+            or any(s.provider == "stac" for s in stages),
             threshold=CONFIRM_ABOVE_CALLS,
             stages=stages,
         ),
@@ -271,7 +298,7 @@ def run_geo_pipeline(
         calls, _ = estimate(state, state.runner.plan(new_spec))
     for stage in calls.stages:
         if capability := STAGE_CAPABILITY.get(stage.uses):
-            state.providers.require(stage.provider, capability)
+            state.providers.require_info(stage.provider, capability)
     if run_id is None:
         # Recorded only once the providers are known to work (audit GP-06).
         run_id = _pending_run(state, new_spec).run_id

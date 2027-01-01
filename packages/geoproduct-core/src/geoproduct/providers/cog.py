@@ -67,6 +67,19 @@ class Cursor(io.RawIOBase):
 
 def _window(src: Any, shape: BaseGeometry, epsg: int) -> tuple[int, int, int, int]:
     left, bottom, right, top = shape.bounds
+    if epsg not in (4326, 3857):
+        if (
+            shape.geom_type != "Point"
+            or not -80 <= bottom <= 84
+            or (epsg >= 32701 and bottom > 0)
+            or (epsg <= 32660 and bottom < 0)
+        ):
+            raise ValueError("Expected point in UTM hemisphere")
+        east, north = import_module("rasterio.warp").transform(
+            "EPSG:4326", f"EPSG:{epsg}", [left], [bottom]
+        )
+        left = right = east[0]
+        bottom = top = north[0]
     if epsg == 3857:
         if max(abs(bottom), abs(top)) > 85.0511287798066:
             raise ValueError
@@ -90,7 +103,12 @@ def _read(
     epsg = src.crs.to_epsg() if src.crs else None
     tr = src.transform
     if (
-        epsg not in (4326, 3857)
+        epsg is None
+        or (
+            epsg not in (4326, 3857)
+            if q.point_utm_epsg is None
+            else (epsg != q.point_utm_epsg or any(g.geom_type != "Point" for g in shapes))
+        )
         or tr.b
         or tr.d
         or not tr.a > 0
@@ -103,7 +121,7 @@ def _read(
     ):
         raise GeoProductError(
             ErrorCode.invalid_input,
-            "Expected a north-up EPSG:4326 or 3857 COG with supported blocks and numeric band.",
+            "Expected a north-up EPSG:4326, 3857 or pinned UTM point COG.",
         )
     windows = [_window(src, g, epsg) for g in shapes]
     if sum(w * h for _, _, w, h in windows) > q.max_pixels:

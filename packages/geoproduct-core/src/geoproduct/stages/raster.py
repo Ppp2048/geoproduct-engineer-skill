@@ -65,6 +65,10 @@ def _enrich(ctx: StageContext, data: RecordSet, q: RasterQuery, key: str) -> Sta
     ctx.check()
     info = provider.info
     request = q.model_dump(mode="json")
+    if q.lookup == "search":
+        request.pop("lookup")
+    if q.point_utm_epsg is None:
+        request.pop("point_utm_epsg")
     common = {
         "method": "enrich." + key,
         "request": request,

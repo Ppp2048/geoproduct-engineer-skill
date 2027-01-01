@@ -111,6 +111,10 @@ class StacProvider(Provider):
 
         def check(data: Any) -> GeoProductError | None:
             try:
+                if q.lookup == "item":
+                    if any(link["rel"] == "next" for link in data.get("links", [])):
+                        raise ValueError
+                    data = {"type": "FeatureCollection", "features": [data]}
                 selected.append(_selection(data, q, self.config))
             except (
                 ValueError,
@@ -135,7 +139,13 @@ class StacProvider(Provider):
             "limit": "50",
         }
         try:
-            result = self.http.get_json(self.config["url"] + "/search", params, check=check)
+            url = self.config["url"]
+            if q.lookup == "item":
+                result = self.http.get_json(
+                    f"{url}/collections/{q.collection}/items/{q.item}", {}, check=check
+                )
+            else:
+                result = self.http.get_json(url + "/search", params, check=check)
         except GeoProductError as exc:
             raise GeoProductError(exc.code, str(exc)) from None
         return Asset(*selected[0], result.retrieved_at, result.from_cache, result.requests)

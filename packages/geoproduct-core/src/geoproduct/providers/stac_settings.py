@@ -70,6 +70,8 @@ class RasterQuery(Contract):
     end: Stamp
     item: Key
     asset: Key
+    lookup: Literal["search", "item"] = "search"
+    point_utm_epsg: int | None = Field(default=None, strict=True)
     band: int = Field(default=1, ge=1, le=16, strict=True)
     resampling: Literal["nearest"] = "nearest"
     max_pixels: int = Field(default=SOFT_PIXELS, ge=1, le=HARD_PIXELS, strict=True)
@@ -78,6 +80,10 @@ class RasterQuery(Contract):
 
     @model_validator(mode="after")
     def bounds(self) -> Self:
+        if self.point_utm_epsg is not None and not (
+            32601 <= self.point_utm_epsg <= 32660 or 32701 <= self.point_utm_epsg <= 32760
+        ):
+            raise ValueError("Expected a WGS84 UTM zone for point sampling")
         w, s, e, n = self.bbox
         if (
             not -180 <= w < e <= 180

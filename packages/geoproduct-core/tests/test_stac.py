@@ -119,6 +119,19 @@ class Host:
 
     def __call__(self, r: httpx2.Request) -> httpx2.Response:
         self.requests.append(r)
+        if r.url.path == "/collections/synthetic/items/scene":
+            assert not r.url.query
+            return httpx2.Response(
+                200,
+                json={
+                    "type": "Feature",
+                    "collection": "synthetic",
+                    "id": "other" if self.mode == "wrong" else "scene",
+                    "geometry": box(0, 0, 8, 8).__geo_interface__,
+                    "properties": {"datetime": self.time, "license": self.licence},
+                    "assets": {"dem": {"href": self.href}},
+                },
+            )
         if r.url.path == "/search":
             assert r.url.host == "catalog.invalid"
             assert r.url.params["collections"] == "synthetic"
@@ -316,3 +329,35 @@ def test_unknown_grid_or_band(tmp_path: Path) -> None:
 def test_outside_grid(tmp_path: Path) -> None:
     with pytest.raises(GeoProductError, match="No clipping"):
         Host(tile()).run(tmp_path, Point(8, 0))
+
+
+def test_direct_item_utm(tmp_path: Path) -> None:
+    host = Host(tile(epsg=32631))
+    # Central meridian of zone 31 gives easting 500000. Use a position off grid edges.
+    result = host.run(tmp_path, Point(3.1, 6.1), lookup="item", point_utm_epsg=32631)
+    attr = result.data.records[0].attributes["raster_sample"].value
+    assert attr["sample"] == 13
+    assert attr["raster_crs"] == "EPSG:32631"
+    assert attr["request"]["lookup"] == "item"
+    for epsg in (None, 32632):
+        with pytest.raises(GeoProductError):
+            host.run(tmp_path, Point(3.1, 6.1), lookup="item", point_utm_epsg=epsg)
+    with pytest.raises(GeoProductError):
+        host.run(tmp_path, box(3, 6, 4, 7), lookup="item", point_utm_epsg=32631)
+    with pytest.raises(ValidationError):
+        RasterQuery.model_validate({**QUERY, "point_utm_epsg": 99999})
+
+
+@pytest.mark.parametrize("mode", ["wrong", "credit", "root", "date"])
+def test_direct_item_policy(tmp_path: Path, mode: str) -> None:
+    host = Host(tile())
+    host.mode = mode
+    if mode == "credit":
+        host.licence = "different"
+    if mode == "root":
+        host.href = "https://other.invalid/stolen.tif"
+    if mode == "date":
+        host.time = "2024-01-01T00:00:00Z"
+    with pytest.raises(GeoProductError):
+        host.run(tmp_path, Point(1, 2), lookup="item")
+    assert len(host.requests) == 1

@@ -4,6 +4,71 @@ The canonical product phase sequence is [PROJECT_ROADMAP.md](../PROJECT_ROADMAP.
 document records implementation evidence and limitations; the research roadmap cited below uses
 historical phase numbering and is not the current canonical sequence.
 
+## Preview follow-up
+
+Verification on the vector-delivery worktree (base `1ac915f`, Python 3.12.16)
+used fresh shared registries. Linux under WSL had 1,267 passed and 85 skipped
+on the default install and 1,337 passed and 15 skipped with all extras and
+the Rust release build. The Parquet-only format command passed 11 tests.
+Windows with extras and Rust had 1,331 passed and 21 skipped. Offline runs
+skip opt-in checks. Windows also lacked six symlink permissions. These
+are local results, not hosted CI.
+
+Separate Windows live checks passed for pipeline divisions and places,
+project divisions and dated places (Overture 2026-12-16.0), one Earth Search
+window and USGS capture/reopen. The graph and local PDF wrappers ran against
+synthetic inputs only. A real self-hosted graph and reviewed local PDF remain
+unverified. No new trial of the revised skill has established comparative lift.
+
+- Shared CLI/MCP routing tests cover 41 phrasings, including destination
+  and task precedence. The planner selects an intent, not execution consent.
+- PMTiles has explicit XYZ metadata, record confidence, match, attribution
+  and a display description. Offline Chromium checks selected evidence
+  from a vector tile and rotated a source wireframe without network
+  requests. MVT remains XY. The wireframe has no inferred physical scale.
+- Range reads retry transient failures once under the same download and
+  worker limits. Test coverage includes exhaustion, changed objects,
+  transient failures and refusing Retry-After. [Live checks](../live-checks.md)
+  include separate opt-ins for operator graphs and a local PDF.
+- Skill guidance now calls for checking divergent attributes across possible
+  duplicates before delivery. The optional local checker flagged the two
+  different bed counts in the saved synthetic export. Its scope is scalar
+  differences across a shared organisation and exact building reference.
+  It never merges rows. Historical comparisons cannot measure this revision.
+
+- The Windows release build passed native tests, Clippy and Python integration
+  tests. In one structural benchmark, Python/Rust took 3/78 ms for 100 points
+  and 221/36 ms for 10,000 points. The first Rust call includes import costs.
+  The Linux release build also passed its native tests and benchmark parity.
+  Its Python/Rust timings were 1.82/1.37 ms for 100 points and 125/22 ms for
+  10,000 points. These results do not measure full pipeline performance.
+- Overture refills four metadata slots independently, retries selected transient
+  lookups once and reuses verified small ranges only during the same scan.
+  Test coverage includes budget exhaustion, deadline, ordering and cache scope.
+
+- Planner tests cover natural export requests, destination selection and advisory intent.
+- The DuckDB 2.0 Linux baseline passed 11 format tests with autoload enabled.
+  Disabling autoload reproduced both failures. The same two cases passed after the fix. Test readers now
+  explicitly load Parquet before disabling automatic geometry conversion.
+- With four concurrent verified range reads on Windows, release `2026-12-16.0`,
+  the project tests reopened five divisions (32.31 s) and ten date-filtered
+  places (9.36 s). Pipeline tests reopened four divisions (36.66 s) and
+  eleven places (16.33 s). These are individual observations.
+- Before parallel reads, Windows reopened eleven places in 146 seconds.
+  The pipeline division scan reached its 600-second deadline and both project
+  calls reached 60 seconds. A separate read took 15.55 seconds for 1 MiB,
+  despite selecting three candidate files in 1.55 seconds. No live speedup
+  is established. Use a verified mirror where deadlines are tight.
+- Earlier Windows live checks reopened four divisions and eleven places via the pipeline.
+  Two project trials timed out. A subsequent trial reopened five whole divisions
+  and ten date-filtered places. Remote latency can exceed the 60-second deadline.
+- The public OSRM demo returned a route accepted by the response parser.
+  Production graph configuration and self-hosted integration remain separate.
+- [Terminal preflight](../evaluations.md#terminal-preflight-and-paired-inputs)
+  verified the hospital CLI export. A [paired CLI run](../evaluations.md#sample-town-terminal-comparison)
+  scored 6/7 without the skill and 7/7 with it. An independently graded
+  blind repeat scored 6/7 in both arms. No consistent lift demonstrated.
+
 ## Phase 4 — Overture pipeline collection
 
 The optional [Overture provider](../configuration.md#overture-maps) implements the
@@ -105,7 +170,7 @@ policy, snapshot verification, QA, publication and reopening; a simulated engine
 blocks publication. A single run of the existing point-only microbenchmark on Windows with a
 debug build (Python 3.14.10, rustc 1.100.0) measured Python/Rust at 0.00315/0.00360 seconds for 100 points and 0.16775/0.10933
 seconds for 10,000 points. This is not an integrated benchmark, has no repeated-run statistics,
-and `tracemalloc` excludes native allocations; no speedup or memory conclusion follows. Linux,
+and `tracemalloc` excludes native allocations; no speedup or memory conclusion follows. At that checkpoint Linux,
 production packaging, richer geometries, process peak memory and native-call cancellation remain
 unverified. Live Natural Earth, Overture and STAC acquisition
 are not implemented by this slice.
@@ -459,8 +524,10 @@ and simulated HTTPS for sparse reads, budgets, cancellation, changed assets,
 rights, footprint, grid, nodata, persistence and MCP confirmation.
 See [setup](../onboarding.md#raster-enrichment) and [limits](../architecture.md#raster-input).
 
-Live catalogue and storage interoperability, resource use on production imagery
-and real-world spatial accuracy are unverified. No cloud masking, calibration,
+The opt-in Earth Search test read one Sentinel-2 Collection 1 red-band sample
+through a direct item lookup, WGS84 UTM zone 32N and bounded TIFF ranges.
+Search pagination and missing GDAL layout markers still fail closed.
+Wider catalogue support, resource use and real-world accuracy remain unverified. No cloud masking, calibration,
 mosaics, multi-date analysis, spectral indices or raster export. Phase 7 remains open.
 
 ## Task 6 - Map review (Phase 9 precursor)
@@ -478,7 +545,16 @@ print layout and professional cartography remain unverified.
 Pipeline export supports GeoPackage and optional GeoParquet. See
 [vector export](../architecture.md#vector-export) and `test_formats.py` for
 native reload, evidence, checksums, invalid geometry and overwrite checks.
-No general input reader, PMTiles output or raised stage limit.
+The optional `tiles` extra adds [PMTiles vector previews](../onboarding.md#pmtiles-vector-previews).
+Offline tests decode the archive and verify the original records, hashes and
+non-overwrite behavior. Tests cover clipped lines, holes, multipart geometry, seam checks and quantization loss. The road-coverage CLI example with two appended tile stages produced
+valid decoded road lines and buffered polygons at zoom 10. The tile stage also supports explicit XYZ summaries
+and larger inputs. Tests recover original coordinates, check heights,
+reject unclosed rings and decode 5,001 distinct points at zoom 10.
+A separate Windows run exported 100,000 synthetic points at zoom 10 in
+44.34 seconds (stage only). All IDs decoded once and both file hashes
+matched the manifest. This does not measure dense lines or polygons.
+No general binary reader or raised pipeline-wide stage limit.
 
 Run `uv run --all-packages --extra parquet python tools/benchmark_formats.py`.
 Windows Python 3.12, median of three runs per size, synthetic string IDs
@@ -502,7 +578,7 @@ source-table diff, trend scheduling or independent raw artifact reader.
 
 Six cases have a [paired protocol](../evaluations.md#paired-effectiveness-protocol).
 Five advisory pairs were graded (24/31 without guidance, 31/31 with it).
-The Sample Town matched CLI trial remains blocked by harness shell approvals.
+The original CLI pilot was blocked. The follow-up pair ran both arms successfully.
 No general improvement, automatic invocation or cross-model result is established.
 
 ## Consolidated preview review after PR #21
@@ -519,9 +595,9 @@ offline evaluation. Keep live use and unattended deployment gated.
 | 4 Travel | `test_travel.py` checks mock engine contracts, cancellation and malformed responses. | Verify the actual graph version, permissions and snapping before relying on results. |
 | 5 Raster | `test_stac.py` checks window reads, costs, missing cells and changed assets. | Test approved live storage and representative grids. No automatic scaling or mosaics. |
 | 6 Preview | A synthetic buffer was selected in headless Chrome. The input evidence was visible and no external requests were observed. | Check other browsers and optional tiles separately. Share only authorized evidence. |
-| 7 Formats | `test_formats.py` checks native reload, credits, hashes and overwrite refusal. | No general binary importer, PMTiles or million-record pipeline claim. |
+| 7 Formats | `test_formats.py` checks native reload, credits, hashes and overwrite refusal. | No general binary importer or million-record pipeline claim. |
 | 8 Changes | `test_changes.py` checks identity, displacement, checkpoint integrity and saved comparisons. | Confirm comparable coverage and ID stability before interpreting changes. |
-| 9 Skill | [Five text pairs](../evaluations.md#paired-effectiveness-protocol) have recorded rubric evidence. | Run a permitted paired Sample Town CLI trial and repeat with blind graders. An ordinary fixture test cannot measure agent lift. |
+| 9 Skill | [Five text pairs](../evaluations.md#paired-effectiveness-protocol) have recorded rubric evidence. | Repeat the Sample Town pair with blind graders. An ordinary fixture test cannot measure agent lift. |
 
 The offline refresh test compares two snapshots, buffers the newer point,
 checks evidence in the review page and verifies the GeoPackage and provenance

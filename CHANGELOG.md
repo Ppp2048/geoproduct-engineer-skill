@@ -4,6 +4,17 @@ Notable changes to `geoproduct-core`, `geoproduct-mcp` and the `geoproduct-engin
 
 ## [Unreleased]
 
+- Route ordinary change, raster, buffer, PDF and preview requests consistently
+  through CLI and MCP. Add offline tiled review, XYZ inspection, embedded
+  source coordinates and one bounded Overture range retry.
+- Document [opt-in live checks](docs/live-checks.md) and scoped skill trials.
+
+- Add optional PMTiles vector previews, broader export planning, pinned STAC
+  item lookup, explicit UTM point sampling and a terminal trial preflight.
+- Add opt-in PMTiles height summaries and larger bounded previews, parallel
+  verified Overture reads and blind CLI evaluation packets.
+- Improve Overture timeout diagnostics and initialize test readers after Parquet loads.
+
 - Add pinned offline Overture project mirrors and optional UTC source update
   windows. Preserve acquisition evidence when callers reuse request objects.
 

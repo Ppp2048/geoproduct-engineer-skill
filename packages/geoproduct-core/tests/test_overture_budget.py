@@ -233,3 +233,99 @@ def test_worker_killed_reaped_and_partial_result_removed(monkeypatch):
     assert time.monotonic() - start < 15
     assert processes[0].returncode is not None
     assert not Path(processes[0].args[-1]).exists()
+
+
+def test_partition_reopen_cache_scoped_to_verified_scan(monkeypatch):
+    pytest.importorskip("fsspec")
+    from types import SimpleNamespace
+
+    response = []
+
+    def read(client, budget, key, size, etag, start, end):
+        budget.charge(end - start)
+        response.append((key, etag, start, end))
+        return bytes([len(response)]) * (end - start)
+
+    monkeypatch.setattr(overture_io, "listing", lambda *_: {PATH: (5, ETAG)})
+    monkeypatch.setattr(overture_io, "read_range", read)
+    for n in [1, 2]:
+        budget = Budget(5)
+        registered = []
+        db = SimpleNamespace(register_filesystem=registered.append)
+        with overture_io.partitions(db, "tests/1", GLOB, budget) as names:
+            for _ in range(2):
+                with registered[0].open(names[PATH], "rb") as f:
+                    assert f.read() == bytes([n]) * 5
+            assert budget.remaining == 0
+    assert len(response) == 2
+
+
+@pytest.mark.parametrize("corrupt", [False, True])
+def test_parallel_range_budget_order_and_etags(monkeypatch, corrupt):
+    from threading import Barrier
+
+    monkeypatch.setattr(overture_io, "_CHUNK", 3)
+    ready = Barrier(4, timeout=5)
+    calls = []
+    data = b"abcdefghijklmn"
+
+    def response(req):
+        first, last = map(int, req.headers["range"][6:].split("-"))
+        assert req.headers["if-match"] == ETAG
+        calls.append(first)
+        ready.wait()
+        tag = '"changed"' if corrupt and first == 4 else ETAG
+        return reply(
+            data[first : last + 1], {"content-range": f"bytes {first}-{last}/14", "etag": tag}, 206
+        )
+
+    with (
+        httpx2.Client(transport=httpx2.MockTransport(response)) as client,
+        ThreadPoolExecutor(4) as pool,
+    ):
+
+        def read(budget):
+            return overture_io._parallel_range(pool, client, budget, PATH, 14, ETAG, 1, 12)
+
+        with pytest.raises(GeoProductError):
+            read(Budget(10))
+        assert not calls
+        budget = Budget(11)
+        if corrupt:
+            with pytest.raises(ValueError, match="unexpected Overture"):
+                read(budget)
+        else:
+            assert read(budget) == data[1:12]
+        assert budget.remaining == 0
+    assert sorted(calls) == [1, 4, 7, 10]
+
+
+@pytest.mark.parametrize("mode", ["503", "read", "exhausted", "retry-after", "persistent"])
+def test_bounded_range_retry(monkeypatch, mode):
+    requests = []
+    monkeypatch.setattr(overture_io.time, "sleep", lambda _: None)
+
+    def handle(req):
+        requests.append((req.headers["range"], req.headers["if-match"]))
+        if len(requests) == 1 or mode == "persistent":
+            if mode == "read":
+                raise httpx2.ReadError("interrupted")
+            return reply(b"", {"retry-after": "90"} if mode == "retry-after" else {}, 503)
+        return reply(b"abc", {"content-range": "bytes 0-2/10", "etag": ETAG}, 206)
+
+    budget = Budget(3 if mode == "exhausted" else 6)
+    with httpx2.Client(transport=httpx2.MockTransport(handle)) as client:
+
+        def read():
+            return overture_io.read_range(client, budget, PATH, 10, ETAG, 0, 3)
+
+        if mode == "exhausted":
+            with pytest.raises(GeoProductError):
+                read()
+        elif mode in ("persistent", "retry-after"):
+            with pytest.raises(ValueError, match="unexpected Overture"):
+                read()
+        else:
+            assert read() == b"abc"
+    assert requests == [("bytes=0-2", ETAG)] * (1 if mode in ("retry-after", "exhausted") else 2)
+    assert budget.remaining == (3 if mode == "retry-after" else 0)

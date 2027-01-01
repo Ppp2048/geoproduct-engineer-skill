@@ -240,3 +240,24 @@ def test_project_cancellation_kills_worker(tmp_path, monkeypatch):
     assert children[0].returncode is not None
     assert not Path(children[0].args[-1]).exists()
     assert not list((project / "data" / "artifacts").glob("*.json"))
+
+
+def test_project_overrun_preserves_timeout_and_retry(tmp_path, monkeypatch):
+    from geoproduct.errors import GeoProductError
+    from geoproduct.schemas import ErrorCode
+
+    project, request = setup(tmp_path, monkeypatch)
+
+    def timed_out(*args, **kwargs):
+        raise GeoProductError(ErrorCode.timeout, "private worker detail")
+
+    monkeypatch.setattr(overture_worker, "execute", timed_out)
+    with pytest.raises(
+        acquisition.AcquisitionError, match="Overture scan deadline expired"
+    ) as error:
+        acquisition.acquire_source(project, request, USAGE)
+    assert error.value.code == "timeout"
+    assert "private worker" not in str(error.value)
+    assert not list((project / "data" / "artifacts").glob("*.json"))
+    fixture(monkeypatch, [Point(0, 51)])
+    assert acquisition.acquire_source(project, request, USAGE).state == "validated"

@@ -402,3 +402,7 @@ embed its decoded tile payloads. This avoids arbitrary archive paths, remote
 scripts and tile servers. Only explicitly requested tiled reviews pay this
 cost. The shared planner chooses one primary intent before suggesting an
 action. Advice, project planning and PDF evidence outrank further analysis.
+
+Allow one budgeted retry of a transient Overture range failure inside the
+killable worker. Preserve the original deadline, fixed object identity and
+response validation. Do not retry invalid content or ignore Retry-After.

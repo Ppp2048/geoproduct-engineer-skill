@@ -136,7 +136,18 @@ The query coordinates stay local. S3 access patterns may still suggest the area.
 The provider uses the pinned release layout, ignores returned links and rejects
 redirects, mismatched AWS paths and invalid bounds. Each item is limited to
 32 KiB, with four concurrent requests, 12-second network timeouts and a
-cooperative five-minute indexing budget. Indexed candidates must total at most
+cooperative five-minute indexing budget. Slots refill independently. A transient
+connection or read failure, or HTTP 502/503/504 without Retry-After, allows one
+retry after 250 ms under the original deadline and byte budget. The worker
+reuses up to 64 verified identical ranges of up to 256 KiB within a single
+listing. It never reuses them across scans. Reads over 512 KiB reserve the
+full byte cost before dispatch and use up to four concurrent 512 KiB chunks.
+Each chunk must match the listed ETag and exact requested interval.
+On a connection or read failure or HTTP 502/503/504 without Retry-After,
+a range may retry once after 250 ms. The retry reserves its entire length
+again and shares the original worker deadline. No invalid range, changed
+ETag or over-budget read is accepted. For predictable offline work, use
+the pinned local project mirror. See [live checks](live-checks.md). Indexed candidates must total at most
 8 GiB in declared object sizes. Metadata errors stop the query. No unfiltered
 fallback occurs. Use an approved local mirror for unsupported releases or larger jobs.
 

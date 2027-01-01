@@ -595,7 +595,10 @@ and [contour serializer](https://github.com/valhalla/valhalla/blob/master/src/ty
 
 The operator approves one HTTPS STAC root, asset path prefix, collection,
 licence and attribution. The pipeline selects an item and asset by ID.
-A GET to /search requests bbox, UTC interval and collection. Refuse pagination,
+By default a GET to /search requests bbox, UTC interval and collection.
+A pinned `lookup: item` instead GETs /collections/{collection}/items/{item}
+under the approved catalogue. Validate the returned identity, time, terms and
+asset against the same selection rules. There is no fallback after a failed search. Refuse pagination,
 ambiguous matches, conflicting licence declarations, missing instant or geometry,
 incomplete footprint coverage and unsafe hrefs. The operator must independently
 verify rights and restrict endpoint access. The application does not authenticate
@@ -613,7 +616,10 @@ Rasterio opens a synthetic filename with a seekable Python callback restricted
 to that asset and the GTiff driver. A failed read latches the error across
 native callbacks and invalidates the entire stage. Disable auxiliary metadata
 and directory listings. Require GDAL-recognized COG layout, north-up affine
-grid, EPSG:4326 or EPSG:3857, blocks up to 1024 per axis and 1-16 bands.
+grid, blocks up to 1024 per axis and 1-16 bands. Use EPSG:4326 or EPSG:3857
+by default. An explicit WGS84 UTM code enables point-only grid lookup with
+Rasterio and offline PROJ. Require a matching raster CRS and hemisphere.
+The original point remains unchanged. The request and sampled grid are recorded.
 Use native windows. For Web Mercator map the input bounds to metres and
 transform cell centres back to longitude and latitude for polygon tests.
 Use already split geometry and one non-wrapping bbox. No clipping.

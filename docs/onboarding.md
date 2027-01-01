@@ -365,7 +365,14 @@ identifiers and bounds must be replaced with reviewed values. Quote UTC dates.
     max_pixels: 1000000
 ```
 
-For polygons choose `enrich.zonal_stats` instead. Supply at most 1,000 records.
+For a known item, set `lookup: item` to request its collection item endpoint
+directly. The default `lookup: search` sends the bbox and time window and rejects
+paginated results. Both check the item identity, date, asset root and footprint.
+For a WGS84 UTM point sample, also set `point_utm_epsg` to the actual raster
+EPSG number (32601-32660 north, 32701-32760 south). A mismatch stops the stage.
+Coordinates in the input records stay in EPSG:4326.
+
+For polygons choose `enrich.zonal_stats` instead and omit `point_utm_epsg`. Supply at most 1,000 records.
 Narrow the search until it fits one page of at most 50 items. Both stages
 require a single pinned item covering the inputs. Inspect the estimate in
 `attributes.raster_sample.value` or `attributes.zonal_stats.value`. Read

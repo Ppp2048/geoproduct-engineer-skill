@@ -24,7 +24,7 @@ requests require an identifying `GEOPRODUCT_USER_AGENT`. All switches use
 | GEOPRODUCT_LIVE_OSRM | Public Berlin demo coordinates, one small response, allow 30 s | Response parser only, no graph approval |
 | GEOPRODUCT_LIVE_GRAPH | Approved self-hosted engine covering Berlin, allow 30 s per attempt, 2 MB response cap | Graph configuration accepted, positive distance and duration, uncached |
 | GEOPRODUCT_USGS_LIVE | One public feed up to 1 MB, allow a minute | Acquisition and validated reopen |
-| GEOPRODUCT_LIVE_PDF_DIR | Absolute local directory containing reviewed report.pdf, 8 MiB maximum, 30 s extraction subprocess | Nonempty page text and matching digest. No OCR, upload or semantic grading |
+| GEOPRODUCT_LIVE_PDF_DIR | Absolute local directory containing reviewed report.pdf, 8 MiB maximum, 30 s extraction subprocess | Extraction and MCP fetch digest. The pinned case below also checks evidence reload. No OCR, upload or semantic grading |
 
 Overture requires `GEOPRODUCT_OVERTURE_CATALOG` with release, network
 permission, theme licences and attribution, plus spatial index for indexed
@@ -33,3 +33,20 @@ queries. For your own graph supply the `GEOPRODUCT_ROUTING_` settings
 The configured URL must be an approved endpoint. The operator must verify
 graph identity separately. Use only a trusted test PDF, because the process
 timeout is not a memory sandbox. Treat skipped tests as unverified.
+
+## Verify a reviewed USGS report
+
+Use the [USGS Landsat fact sheet](https://pubs.usgs.gov/fs/2015/3081/fs20153081.pdf)
+(2015-3081, version 1.4, August 2022). Review it first and save as report.pdf in
+a private scratch directory. Set `GEOPRODUCT_LIVE_PDF_DIR` to that directory
+and `GEOPRODUCT_PDF_CASE=usgs-landsat`. Run the live command with
+`-k local_report`. The reviewed file's SHA-256 is
+`22773c1a6dac1b631778be1a0f863e22e6d3e8b597e15f24ac4e0101de5e10f3`.
+A revision requires fresh review. No download happens in the test.
+
+Page one of the four-page report visibly starts a passage with
+"Since 1972, Landsat satellites have continuously". The test compares this
+with an altered year, then reopens the dataset and checks page, source link,
+verification and cached PDF digest. Leaving the case unset checks extraction
+and MCP fetch only for other reviewed reports. Temporary workspaces can
+retain copies. Use non-sensitive reports and remove test data after review.

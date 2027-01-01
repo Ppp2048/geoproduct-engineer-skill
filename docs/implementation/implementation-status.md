@@ -17,8 +17,8 @@ are local results, not hosted CI.
 Separate Windows live checks passed for pipeline divisions and places,
 project divisions and dated places (Overture 2026-12-16.0), one Earth Search
 window and USGS capture/reopen. The graph and local PDF wrappers ran against
-synthetic inputs only. A real self-hosted graph and reviewed local PDF remain
-unverified. No new trial of the revised skill has established comparative lift.
+synthetic inputs only in that run. See Tasks 2 and 4 below for subsequent
+verification. No new trial of the revised skill has established comparative lift.
 
 - Shared CLI/MCP routing tests cover 41 phrasings, including destination
   and task precedence. The planner selects an intent, not execution consent.
@@ -495,7 +495,10 @@ cover text, first matching page, no cross-page matches, table candidates, scans,
 tampered copies, malformed and encrypted inputs, missing dependencies, cancellation,
 limits and a rejected refresh. The CLI planner and project prompt share the PDF route.
 The optional dependency is separate from the base installation.
-Real reports, provider availability and table accuracy remain unverified.
+A [reviewed USGS fact sheet](../live-checks.md#verify-a-reviewed-usgs-report)
+exercises a page-one match, altered year rejection and MCP dataset reload.
+A valid replacement invalidates a stale quote on recheck in offline tests.
+Other reports, provider availability and table accuracy remain unverified.
 OCR, automatic row ingestion and CLI-only quote verification are out of scope.
 
 ## Task 3 - Geometry-producing stages (Phase 6, partial)

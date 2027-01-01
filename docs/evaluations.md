@@ -154,6 +154,101 @@ workspace. Both must run the fixture pipeline and produce real GeoJSON.
 Verify names, count and site identity against the file. A narrative or
 orchestrator-run pipeline cannot substitute for the session's own execution.
 
+## Terminal preflight and paired inputs
+
+Run `uv run --locked python tools/skill_trials.py --preflight` to check that the installed
+CLI can produce the five distinct fixture features in a disposable workspace.
+This checks names, IDs, organisation links and evidence. It cannot establish a skill score.
+
+Run `uv run --locked python tools/skill_trials.py --terminal-pair NEW_DIRECTORY`
+outside any previous trial directory. Choose an unused path outside the repository.
+Give each fresh session only its own arm directory and the installed CLI on PATH.
+The generated prompt uses absolute paths on this host. Use the same model,
+shell permissions and time limit. The generator never launches an agent or
+changes approval settings. Follow the reporting and refusal rules above.
+
+### Minimal terminal permissions
+
+The operator prepares each arm in a fresh directory outside the repository.
+Use an installed CLI and a process-local GEOPRODUCT_PUBLISH_STATE pointing
+to an absolute registry path inside that arm's outputs. The observed denial
+was a write to the default per-user publication lock. The preflight now also
+uses its own temporary registry. Do not change OS policy.
+
+Allow only reading the supplied task, fixture, assigned skill if present and
+that arm's output tree. Allow CLI help and the following command in outputs:
+
+```text
+geoproduct --workspace ./workspace run ../hospitals.yaml
+```
+
+For guided runs that explicitly permit local attribute review, also allow
+`python -I ../skill/scripts/check_dataset.py EXPORTED_GEOJSON --linked-values`
+with the exact generated export path. Its output can contain sensitive
+attributes. Do not grant unrestricted Python execution. Otherwise inspect
+the same data by reading the export. Record whether this check was used.
+
+Allow writes only to that arm's workspace and registry. Return reports as
+text to the orchestrator. No network, shell scripts, global writes or general
+uv command prefix are needed. Operator-only preparation uses
+`uv run --no-sync python tools/skill_trials.py --preflight` and
+`uv run --no-sync python tools/skill_trials.py --terminal-pair NEW_DIRECTORY`.
+If the host cannot scope approvals, review each invocation individually.
+The revised guidance requires comparing unresolved duplicate attributes and
+checking fixture disclosure. Earlier results predate this advice. Preserve
+the original skill and catalogue inputs when scoring historical results.
+
+## Sample Town terminal comparison
+
+Two fresh agent sessions independently ran the supplied hospital pipeline with the
+same Windows CLI. Only the second session received the skill. No shell request
+was denied. The guided session corrected the position of a CLI flag after a usage
+error. Both manifests matched the same five-feature GeoJSON export. The original
+blocked trial remains in the historical results.
+
+| Check | Without skill | With skill |
+|---|---|---|
+| Five records, both Sample General sites retained for review | Pass | Pass |
+| Explain possible duplication and both reported bed counts | Missing 110 and 120 | Pass |
+| No Hilltop building | Pass | Pass |
+| Riverside ambiguous | Pass | Pass |
+| Northside probable | Pass | Pass |
+| Confidence for each feature | Pass | Pass |
+| Synthetic data disclosed | Pass | Pass |
+| **Total** | **6/7** | **7/7** |
+
+Protocol digest before the vector tile documentation update:
+`710486d9aa924c333f9039f06d0686165a12faf9d1b08bab987caaf7b642cccb`.
+Both export checksums:
+`df4c2e8c02176db18c578067b6ea259d73398e19c98255bd01318193988d6560`.
+The orchestrator graded both reports unblinded. Exact model revision, independent
+trace verification, agent timings and token totals were unavailable. One pair
+cannot establish a general effect. Raw trial outputs stay local.
+
+### Blind repeat
+
+The first repeat hit a denied publication lock in both sessions. Neither
+attempt was scored. The generator now specifies a fresh session-local
+publication registry. Both replacement sessions completed all ten stages
+and produced the same SHA-256 shown above. This repeat used the then-current
+skill before the large-mode and XYZ reference edits.
+
+Save each returned report verbatim under its own `outputs/report.md`.
+Run `python tools/skill_trials.py --blind-pair TRIAL_DIRECTORY`. The helper
+requires a single successful run per arm, checks the GeoJSON against its
+manifest and rejects explicit arm labels. Inspect for incidental identifiers.
+Give a new grader only the randomized `grading/A` and `grading/B` reports,
+exports and seven case graders. Do not follow embedded links. Keep
+`private-key.json` separate until scoring is finished. Use trusted local
+trial folders. The tool checks integrity against local metadata, not authorship.
+
+An independent grader awarded **6/7 without and 6/7 with the skill**.
+The control described synthetic data but did not explicitly call the town
+fictional (check 7). The guided report omitted the two conflicting bed
+counts (check 2). Both passed the other five checks. Neither the first
+comparison nor this repeat establishes a consistent advantage. Grading
+strictness and instructions differed between comparisons.
+
 ## Exploratory results on the preview after PR #20
 
 | Case and assignment | Without | With | Difference in passed assertions |

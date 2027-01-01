@@ -1,5 +1,6 @@
 """Keep the paired evaluation protocol separate from the benchmark's outcomes."""
 
+import hashlib
 import json
 import runpy
 from pathlib import Path
@@ -70,8 +71,70 @@ def test_invalid_trials(results: dict[str, Any]) -> None:
         TRIALS["summary"](results)
 
 
+def test_cli_pair(tmp_path: Path) -> None:
+    root = tmp_path / "trial"
+    TRIALS["terminal_pair"](root)
+    with pytest.raises(FileExistsError):
+        TRIALS["terminal_pair"](root)
+    for arm in TRIALS["ARMS"]:
+        folder = root / arm
+        prompt = (folder / "run_prompt.md").read_text(encoding="utf8")
+        assert (folder / "hospitals.yaml").read_bytes() == (
+            ROOT / "examples/pipelines/hospitals.yaml"
+        ).read_bytes()
+        assert not list((folder / "outputs").iterdir())
+        assert (folder / "skill/SKILL.md").exists() == (arm == "with_skill")
+        assert not list(folder.rglob("graders"))
+        assert "If a tool refuses" in prompt
+        assert "Sample Town" in prompt
+        assert ("Skill: none" in prompt) == (arm == "without_skill")
+
+
 def test_archived_scores_cannot_be_used_for_current_skill(results: dict[str, Any]) -> None:
     for case in results.values():
         del case["protocol"]
     with pytest.raises(ValueError, match="Stale protocol"):
         TRIALS["summary"](results)
+
+
+def test_grading_packet(tmp_path: Path) -> None:
+    root = tmp_path / "trial"
+    TRIALS["terminal_pair"](root)
+    blind = TRIALS["blind_pair"]
+    with pytest.raises(ValueError, match="exactly one"):
+        blind(root)
+    raw = b'{"type":"FeatureCollection","features":[]}'
+    for i, arm in enumerate(TRIALS["ARMS"]):
+        folder = root / arm / "outputs"
+        assert "GEOPRODUCT_PUBLISH_STATE" in (folder.parent / "run_prompt.md").read_text()
+        run = folder / "workspace/runs/run_test"
+        stage = run / "stages/geojson"
+        stage.mkdir(parents=True)
+        (run / "run.json").write_text('{"status":"succeeded"}')
+        (folder / "report.md").write_text(str(i))
+        export = stage / "hospitals.geojson"
+        export.write_bytes(raw)
+        export.with_suffix(".manifest.json").write_text(
+            json.dumps(
+                {"files": [{"path": export.name, "sha256": hashlib.sha256(raw).hexdigest()}]}
+            )
+        )
+    export.write_bytes(b"x")
+    with pytest.raises(ValueError, match="checksum"):
+        blind(root)
+    export.write_bytes(raw)
+    (folder / "report.md").write_text("with_skill")
+    with pytest.raises(ValueError, match="exposed"):
+        blind(root)
+    (folder / "report.md").write_text("1")
+    assert not (root / "grading").exists()
+    blind(root)
+    key = json.loads((root / "private-key.json").read_text())
+    assert set(key.values()) == set(TRIALS["ARMS"])
+    for label in ("A", "B"):
+        packet = root / "grading" / label
+        assert sorted(f.name for f in packet.iterdir()) == ["hospitals.geojson", "report.md"]
+        assert (packet / "report.md").read_text() == str(TRIALS["ARMS"].index(key[label]))
+        assert (packet / "hospitals.geojson").read_bytes() == raw
+    with pytest.raises(FileExistsError):
+        blind(root)

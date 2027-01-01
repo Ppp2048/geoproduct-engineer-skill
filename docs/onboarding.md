@@ -502,3 +502,30 @@ measure coordinate changes. They cannot establish why a location changed.
 From the checkout, run `python tools/skill_trials.py` to check the recorded
 paired scores offline. Follow the [trial protocol](evaluations.md#paired-effectiveness-protocol)
 for new sessions. The score command never launches an agent.
+
+## Choose an execution path
+
+Try `python tools/start.py plan "Compare this month's buildings with last month's"`
+for a change report, "Average rainfall per district from satellite data" for
+raster sampling or zonal statistics, "make vector tiles" for PMTiles, or
+"show it on a map" for the offline review. A plan does not execute the task.
+Confirm input units and temporal meaning before interpreting any raster.
+The planner handles advice and project setup first, then PDF, comparisons,
+raster work, delivery and preview. Buffer wins over routing in "buffer the
+routes". Ask separately for a route when the linework is missing.
+
+### Inspect XYZ offline
+
+Use the tiles extra. For a portable export, set `z_mode: embed` on
+`export.pmtiles`. A reader can look up `metadata()["geoproduct_xyz_v1"][record_id]`
+to recover an original XYZ geometry. Archive metadata is capped at 8 MiB.
+Keep the provenance sidecar and manifest. Anyone with the archive can read
+the embedded coordinates. Leave embedding off for sensitive data.
+
+For a self-contained review use `export.map_preview` with
+`{pmtiles: true, inspect_xyz: true}`. This builds tiles from the same
+located records and packs them into HTML under the 16 MiB payload limit.
+Click a record to rotate its source-space wireframe. Z is scaled separately,
+without assumed units. This is not a terrain model. For XY data use only
+`pmtiles: true`. Omit both settings to use the default offline GeoJSON map.
+See [opt-in checks](live-checks.md) for service verification.

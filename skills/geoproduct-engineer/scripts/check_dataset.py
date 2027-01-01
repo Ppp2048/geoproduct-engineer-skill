@@ -15,6 +15,7 @@ Checks:
   duplicate_id   the same id twice
   duplicate      the same position, or the same name within --duplicate-distance-m
   precision      fewer decimals than --min-decimals (4 decimals is about 11 m)
+  linked_values  differing values at a shared organisation and exact building (opt-in)
   evidence       GeoProduct records with facts that cite no evidence
   crs            a GeoJSON "crs" member (removed in RFC 7946; coordinates must be WGS 84)
 
@@ -390,6 +391,57 @@ def check(
             "most coordinates are out of range: they may be projected (metres), not WGS 84",
         )
     _duplicates(items, args.duplicate_distance_m, report)
+    if args.linked_values:
+        _linked_values(items, report)
+
+
+def _linked_values(items: list[Item], report: Report) -> None:
+    """Compare scalar observations. Shared links are review clues, never proof of identity."""
+    first: dict[tuple[str, str, str, str], tuple[str, str]] = {}
+    for item in items:
+        props = item.properties
+        org = props.get("organisation_id")
+        match = props.get("building_match")
+        attrs = props.get("attributes")
+        if (
+            not isinstance(match, dict)
+            or match.get("status") != "exact"
+            or not isinstance(attrs, dict)
+        ):
+            continue
+        ref = match.get("building_ref")
+        if not isinstance(ref, dict):
+            continue
+        provider, building = ref.get("provider"), ref.get("id")
+        if not (
+            isinstance(org, str)
+            and isinstance(provider, str)
+            and isinstance(building, str)
+            and org.strip()
+            and provider.strip()
+            and building.strip()
+        ):
+            continue
+        for name, attr in attrs.items():
+            if not isinstance(attr, dict):
+                continue
+            value = attr.get("value")
+            if not isinstance(value, (str, int, float)) or (
+                isinstance(value, float) and not math.isfinite(value)
+            ):
+                continue
+            key = (org, provider, building, name)
+            encoded = json.dumps(value, ensure_ascii=True)
+            label, old = first.setdefault(key, (item.label, encoded))
+            if old != encoded:
+                report.add(
+                    "warning",
+                    "linked_values",
+                    item.label,
+                    f"Review {name}: {label}={old}, {item.label}={encoded}. "
+                    "Same organisation and exact building link. Check units, dates and "
+                    "site identity before combining records.",
+                )
 
 
 def _duplicates(items: list[Item], distance_m: float, report: Report) -> None:
@@ -462,6 +514,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--lat-column", help="CSV latitude column (default: lat, latitude, y)")
     parser.add_argument(
         "--id-column", help="CSV id column (default: id, code, ref, or one ending in _id)"
+    )
+    parser.add_argument(
+        "--linked-values",
+        action="store_true",
+        help="Report differing scalar values for linked records. May expose sensitive values.",
     )
     parser.add_argument("--duplicate-distance-m", type=float, default=25.0)
     parser.add_argument("--min-decimals", type=int, default=4)

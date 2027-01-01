@@ -60,11 +60,65 @@
     info.append(node("h3","MapLibre GL JS 5.24.2"),node("pre",$("license").content.textContent));
     dialog(info);
   };
+  // A source-space wireframe, separate from the tiled plan view. Never
+  // interpolate a Z for tile cuts or assume a vertical reference system.
+  function wireframe(geometry) {
+    const c = geometry.coordinates;
+    const paths = {
+      Point: () => [[c]], MultiPoint: () => c.map(p => [p]),
+      LineString: () => [c], MultiLineString: () => c,
+      Polygon: () => c, MultiPolygon: () => c.flat()
+    }[geometry.type]();
+    if (paths[0][0].length !== 3) return null;
+    const [w,s,e,n] = bounds(geometry);
+    let low = Infinity, high = -Infinity;
+    for (const path of paths) for (const p of path) {
+      low = Math.min(low,p[2]); high = Math.max(high,p[2]);
+    }
+    const panel = node("section","");
+    const canvas = document.createElement("canvas");
+    canvas.width = 248; canvas.height = 192;
+    canvas.setAttribute("aria-label","Rotatable XYZ wireframe");
+    const angle = document.createElement("input");
+    angle.type = "range"; angle.min = "0"; angle.max = "360"; angle.value = "35";
+    angle.setAttribute("aria-label","Rotate XYZ view");
+    const scale = Math.max(e-w,n-s) || 1;
+    const height = Math.max(Math.abs(low),Math.abs(high)) || 1;
+    const mid = (low/height + high/height)/2;
+    const span = high/height - low/height || 1;
+    function draw() {
+      const ctx = canvas.getContext("2d");
+      const a = Number(angle.value)*Math.PI/180;
+      const cos = Math.cos(a), sin = Math.sin(a);
+      ctx.clearRect(0,0,248,192);
+      ctx.strokeStyle = "#08756b"; ctx.fillStyle = "#215899"; ctx.lineWidth = 2;
+      for (const path of paths) {
+        ctx.beginPath();
+        path.forEach(([lon,lat,z],i) => {
+          const x = (lon-(w+e)/2)/scale, y = (lat-(s+n)/2)/scale;
+          const u = 124+150*(x*cos-y*sin);
+          const v = 96-62*(x*sin+y*cos)-90*(z/height-mid)/span;
+          if (i) ctx.lineTo(u,v); else ctx.moveTo(u,v);
+          ctx.fillRect(u-2,v-2,4,4);
+        });
+        ctx.stroke();
+      }
+    }
+    panel.append(node("h3","Source XYZ"),canvas,angle,
+      node("p","Z range "+low+" to "+high+". Relative view. Longitude and latitude in degrees, Z scaled separately. No assumed units."));
+    angle.oninput = draw;
+    draw();
+    return panel;
+  }
   function details(r) {
     const el = node("div","");
     el.append(node("h2",r.name),node("p",r.id+" · "+r.status),
       node("p","Confidence: "+r.confidence+" · Building: "+label(r.match)),
       node("p",[r.kind,r.basis,r.method].filter(Boolean).join(" · ")));
+    if (data.inspectXYZ && r.geometry) {
+      const panel = wireframe(r.geometry);
+      if (panel) el.append(panel);
+    }
     if (r.conflicts.length) el.append(node("p","Conflicts: "+r.conflicts.join(", ")));
     for (const line of [...r.reasons,...r.matchReasons,...r.limits]) el.append(node("p",line));
     el.append(node("h3","Evidence · "+r.refs.length));
@@ -143,12 +197,20 @@
     map.on("error",()=>notice("Map or tiles unavailable. Review the record list."));
     map.on("load",()=>{
       fit();
-      map.addSource("records",{type:"geojson",data:{type:"FeatureCollection",features:rows.flatMap((r,i)=>r.geometry?[{
+      const tiled = Boolean(data.vectorTiles);
+      if (tiled) {
+        maplibregl.addProtocol("review", async ({url}) => {
+          const key = url.slice("review://".length);
+          const raw = Object.hasOwn(data.vectorTiles, key) ? data.vectorTiles[key] : "";
+          return {data: Uint8Array.from(atob(raw), c => c.charCodeAt(0)).buffer};
+        });
+        map.addSource("records", {type:"vector", tiles:["review://{z}/{x}/{y}"], minzoom:0, maxzoom:10});
+      } else map.addSource("records",{type:"geojson",data:{type:"FeatureCollection",features:rows.flatMap((r,i)=>r.geometry?[{
         type:"Feature",geometry:r.geometry,properties:{index:i,confidence:r.confidence,match:r.match}
       }]:[])}});
-      map.addLayer({id:"areas",source:"records",type:"fill",filter:["==","$type","Polygon"],paint:{"fill-color":color(),"fill-opacity":0.34}});
-      map.addLayer({id:"edges",source:"records",type:"line",filter:["!=","$type","Point"],paint:{"line-color":color(),"line-width":2.4}});
-      map.addLayer({id:"places",source:"records",type:"circle",filter:["==","$type","Point"],paint:{"circle-radius":8,"circle-color":color(),"circle-stroke-color":"#ffffff","circle-stroke-width":2}});
+      map.addLayer({id:"areas",source:"records",...(tiled ? {"source-layer":"records"} : {}),type:"fill",filter:["==","$type","Polygon"],paint:{"fill-color":color(),"fill-opacity":0.34}});
+      map.addLayer({id:"edges",source:"records",...(tiled ? {"source-layer":"records"} : {}),type:"line",filter:["!=","$type","Point"],paint:{"line-color":color(),"line-width":2.4}});
+      map.addLayer({id:"places",source:"records",...(tiled ? {"source-layer":"records"} : {}),type:"circle",filter:["==","$type","Point"],paint:{"circle-radius":8,"circle-color":color(),"circle-stroke-color":"#ffffff","circle-stroke-width":2}});
       map.on("click",e=>{
         const [hit]=map.queryRenderedFeatures(e.point,{layers:["places","edges","areas"]});
         if (hit) inspect(hit.properties.index,e.lngLat);

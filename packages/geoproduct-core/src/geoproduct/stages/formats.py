@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import Literal
 
 import shapely
+from pydantic import Field, StrictBool
 
 from geoproduct.engine.data import DataKind, RecordSet
 from geoproduct.engine.fingerprint import sha256_bytes, short_id
@@ -151,21 +152,35 @@ def _export(
     ctx: StageContext,
     data: RecordSet,
     params: OutputParams,
-    fmt: Literal["geopackage", "geoparquet"],
+    fmt: Literal["geopackage", "geoparquet", "pmtiles"],
 ) -> StageResult:
     ctx.check()
     if len({r.id for r in data.records}) != len(data.records):
         raise GeoProductError(ErrorCode.invalid_input, "Duplicate record id in export.")
     provenance_index(data)
     _validate_export_geometries(data)
-    suffix = ".gpkg" if fmt == "geopackage" else ".parquet"
+    suffix = {"geopackage": ".gpkg", "geoparquet": ".parquet", "pmtiles": ".pmtiles"}[fmt]
     name = _stem(ctx, params, suffix)
     count = len(data.records)
     types: set[str] = set()
     with TemporaryDirectory() as folder:
         path = Path(folder) / ("records" + suffix)
         rows = _rows(ctx, data, types)
-        if fmt == "geopackage":
+        if fmt == "pmtiles":
+            from geoproduct.stages.tiles import write_tiles
+
+            if not isinstance(params, TileParams):
+                raise ValueError("Missing PMTiles options")
+            write_tiles(
+                ctx,
+                data,
+                path,
+                min_zoom=params.min_zoom,
+                large=params.large,
+                summarize=params.z_mode != "reject",
+                embed=params.z_mode == "embed",
+            )
+        elif fmt == "geopackage":
             _package(path, rows)
         else:
             _parquet(path, rows, types)
@@ -173,6 +188,11 @@ def _export(
         content = path.read_bytes()
     provenance = _json_bytes(
         {
+            **(
+                {"records": [r.model_dump(mode="json") for r in data.records]}
+                if fmt == "pmtiles"
+                else {}
+            ),
             "sources": [s.model_dump(mode="json") for s in data.sources],
             "evidence": [e.model_dump(mode="json") for e in data.evidence],
         }
@@ -182,11 +202,19 @@ def _export(
         (prefix, content, fmt, count),
         (prefix + ".provenance.json", provenance, "json", None),
     ]
+    description = None
+    if isinstance(params, TileParams):
+        description = (
+            f"Display only. XYZ Web Mercator zooms {params.min_zoom}-10. "
+            "4096-unit grid, clipped and rounded, only duplicate vertices removed. "
+            f"Source Z mode {params.z_mode}. Original EPSG:4326 data in provenance sidecar."
+        )
     manifest = DatasetManifest(
         id=short_id(
             "ds", ctx.run_id, ctx.stage_id, sha256_bytes(content), sha256_bytes(provenance)
         ),
         name=name,
+        description=description,
         created_at=ctx.started_at,
         record_count=count,
         evidence_count=len(data.evidence),
@@ -242,3 +270,22 @@ def export_geopackage(ctx: StageContext, data: RecordSet, params: OutputParams) 
 )
 def export_geoparquet(ctx: StageContext, data: RecordSet, params: OutputParams) -> StageResult:
     return _export(ctx, data, params, "geoparquet")
+
+
+class TileParams(OutputParams):
+    min_zoom: int = Field(default=0, ge=0, le=10, strict=True)
+    large: StrictBool = False
+    z_mode: Literal["reject", "summary", "embed"] = "reject"
+
+
+@stage(
+    version="4",
+    name="export.pmtiles",
+    params=TileParams,
+    input=DataKind.records,
+    output=DataKind.files,
+    retry_safe=False,
+    summary="Write vector preview tiles and retain original records in the provenance sidecar.",
+)
+def export_pmtiles(ctx: StageContext, data: RecordSet, params: TileParams) -> StageResult:
+    return _export(ctx, data, params, "pmtiles")

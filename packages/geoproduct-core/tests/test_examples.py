@@ -166,7 +166,7 @@ def test_csv_enrichment(cli: Cli) -> None:
 def test_cli_errors_and_listing(cli: Cli, capsys: pytest.CaptureFixture[str]) -> None:
     code, stages = cli("stages")
     assert code == 0
-    assert len(stages) == 31
+    assert len(stages) == 32
     code, error = cli("run", str(EXAMPLES / "pipelines" / "hospitals.yaml"), "--param", "x=1")
     assert code == 1
     assert error["error"]["code"] == "invalid_input"

@@ -267,7 +267,7 @@ The function receives `(ctx, input, params)` and returns a `StageResult` with th
 | Raster enrichment | `enrich.raster_sample`, `enrich.zonal_stats` | One selected COG, offline verification |
 | Network travel | `enrich.route`, `spatial.isochrone` | Live engine validation |
 | Quality | `quality.confidence` (per record), `validate.dataset` (dataset score and findings), `quality.gate` | |
-| Output | `export.geojson` (with a dataset manifest), `export.csv`, `export.geopackage`, `export.geoparquet`, `export.map_preview`, `report.quality`, `report.diff` (Markdown and JSON) | `export.json` |
+| Output | `export.geojson` (with a dataset manifest), `export.csv`, `export.geopackage`, `export.geoparquet`, `export.pmtiles`, `export.map_preview`, `report.quality`, `report.diff` (Markdown and JSON) | `export.json` |
 
 Source evaluation needs no stage: the agent's ratings travel on each `Source`, and the score is derived from them (decision 15). The `register_source` tool records them.
 
@@ -670,6 +670,18 @@ or publication. Resolve duplicates upstream. Separate snapshots may reuse
 IDs. Binary exports also reject duplicate record IDs. These checks do not
 verify that an assertion is true or all referenced evidence exists.
 
+## PMTiles delivery
+
+`export.pmtiles` uses the existing vector validation and publication coordinator.
+The optional tiles extra encodes points, lines and polygons into gzip MVT tiles in a v3
+archive. Batch input by the seam validator's component budget. Group compact
+WKB fragments by tile within each zoom and materialize features one tile at
+a time. XYZ summary mode validates closure before XY conversion and retains
+the entire source geometry in the sidecar. Order by tile ID and keep IDs as
+strings. Keep the complete record, source and evidence arrays in the hashed
+sidecar because display coordinates are quantized. See [limits](onboarding.md#pmtiles-vector-previews).
+No automatic reprojection of general vector exports or tile server is involved.
+
 ## Vector export
 
 Append one or both stages to a pipeline with a records stage named `checked`.
@@ -728,3 +740,13 @@ longitude wrapping. Missing geometry, altitude-only differences and non-point
 edits are geometry changes without invented displacement. No matching by
 proximity, coordinate tolerance, relocation inference or closure inference.
 Reports may contain sensitive old values. Apply both datasets' restrictions.
+
+### Offline vector review and height fidelity
+
+A tiled review derives its own archive from the records it displays. The
+writer places the review row index, record ID, match and confidence labels on
+each fragment. The offline reader passes uncompressed tiles to MapLibre via
+an in-memory protocol. Popup evidence comes from original rows. The optional
+rotating wireframe uses the original XYZ paths, including distinct rings.
+Its independently scaled vertical axis is useful for inspection only. The
+ordinary HTML path still uses GeoJSON and needs no tiles extra.

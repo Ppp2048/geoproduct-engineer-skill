@@ -470,3 +470,34 @@ def test_check_dataset_says_what_it_could_not_check(tmp_path: Path) -> None:
     code, report = check_dataset(path)
     assert code == 0
     assert [line.split(":")[0] for line in report["not_checked"]] == ["bbox", "duplicate_id"]
+
+
+def test_linked_observations_require_both_links_and_opt_in(tmp_path: Path) -> None:
+    def row(i: int, org: str, building: str, value: Any, status: str = "exact") -> dict[str, Any]:
+        return feature(
+            str(i),
+            point(1.12345 + i, 2.12345),
+            organisation_id=org,
+            building_match={"status": status, "building_ref": {"provider": "x", "id": building}},
+            attributes={"capacity": {"value": value, "evidence_ids": ["ev"]}},
+        )
+
+    rows = [
+        row(1, "a", "f", 10),
+        row(2, "a", "f", 12),
+        row(3, "b", "f", 45),
+        row(4, "a", "g", 46),
+        row(5, "a", "f", 47, "probable"),
+        row(6, "a", "f", 10),
+        row(7, "a", "f", None),
+        row(8, "a", "f", {"nested": True}),
+    ]
+    path = tmp_path / "linked.geojson"
+    path.write_text(json.dumps({"type": "FeatureCollection", "features": rows}))
+    assert "linked_values" not in check_dataset(path)[1]["by_check"]
+    code, report = check_dataset(path, "--linked-values")
+    assert code == 0
+    [finding] = [r for r in report["findings"] if r["check"] == "linked_values"]
+    assert "1=10, 2=12" in finding["message"]
+    assert finding["severity"] == "warning"
+    assert json.loads(path.read_text())["features"] == rows

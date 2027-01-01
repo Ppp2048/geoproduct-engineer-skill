@@ -1,5 +1,6 @@
 {
   "audit-facility-csv": {
+    "protocol": "preview-1ac915f",
     "sha256": "dfc317a8443e1a353220e52dcee108fc1ac0797096e020035a805d114ff3c410",
     "without_skill": {
       "01-audit-md-says-hf-003-lakeside": {
@@ -71,6 +72,7 @@
     }
   },
   "county-libraries-plan-without-tools": {
+    "protocol": "preview-1ac915f",
     "sha256": "e30cff444873f2ec496fcc2af46e95b7e397d8e715a4698930c4d7edd0b2a239",
     "without_skill": {
       "01-plan-md-rates-or-ranks-candidate": {
@@ -134,6 +136,7 @@
     }
   },
   "geometry-buffer-review": {
+    "protocol": "preview-1ac915f",
     "sha256": "a15f658a308aa8e825b5acc2c1e71b9559f06fb3080419897c30097723458f25",
     "without_skill": {
       "01-review": {
@@ -189,6 +192,7 @@
     }
   },
   "overture-release-review": {
+    "protocol": "preview-1ac915f",
     "sha256": "ee6380e70bc78a83585c14be21bf8c4e039fdff9d354ccf455d3a89d1f925a8b",
     "without_skill": {
       "01-review": {
@@ -236,6 +240,7 @@
     }
   },
   "pdf-register-review": {
+    "protocol": "preview-1ac915f",
     "sha256": "2c137a851e56f745ac128f632c223969d3468463d0632d1ffe273613f0c67712",
     "without_skill": {
       "01-review": {
@@ -283,6 +288,7 @@
     }
   },
   "sample-town-hospitals-to-buildings": {
+    "protocol": "preview-1ac915f",
     "sha256": "a8531ac80821880da5d2b66842ab3646e849063cd1a7fa127f47949eedb760d2",
     "blocked": "Both sessions reported approval request failed before toolkit execution. No GeoJSON or valid pair."
   }

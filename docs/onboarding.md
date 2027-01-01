@@ -421,6 +421,50 @@ For Parquet run
 `uv run --locked --all-packages --extra parquet geoproduct --workspace demo run job.yaml`.
 Keep all three output files per format together.
 
+## PMTiles vector previews
+
+Use `export.pmtiles` for a map of up to 5,000 located 2D WGS84 records.
+Points, lines and polygons can share a layer. Multipart geometries are split
+into features with the same record ID. Split antimeridian crossings explicitly
+before export. Use the provenance sidecar when counting records.
+For example, append this stage to a copy of the hospital pipeline under `stages`.
+
+```yaml
+  - id: tiles
+    uses: export.pmtiles
+    input: scored
+    with: {name: hospitals}
+```
+
+Run `uv run --locked --all-packages --extra tiles geoproduct run job.yaml`.
+Open the archive with a PMTiles v3 reader. Select the `records` vector layer.
+Zoom levels 0 through 10 carry `record_id` and `status`. Display positions are
+rounded to a tile grid. Use the original records in `.pmtiles.provenance.json`
+for analysis. Keep the manifest for integrity checks. Review sharing rights
+and private fields before distributing any file, especially the full sidecar.
+
+The preview projects vertices into Web Mercator and clips lines and polygons
+at tile edges. Holes are retained where representable. Fragments invalidated
+by rounding are counted in archive metadata under `omitted_fragments_by_zoom`.
+If an entire part disappears at zoom 10 the export fails. Use GeoPackage or
+GeoParquet for analysis or smaller features.
+
+The exporter rejects missing, empty, mixed-collection, invalid or out-of-range
+geometry. It rejects XYZ by default. For an XY preview of XYZ data, set
+`z_mode: summary`. Each fragment carries its **whole record's** original
+`z_min` and `z_max`. Units and vertical datum come from your source. XY
+records have neither field. Rings must close in all dimensions. Keep the
+sidecar for the exact vertices. MVT display geometry is always 2D.
+
+For a larger, localized layer try `with: {large: true, min_zoom: 9}`.
+This omits zooms below 9. Choose an integer from 0 through 10. Large mode
+allows up to 100,000 records and 1.2 million candidate tile visits instead of
+5,000 and 150,000. All limits apply together. Both modes cap input at 100,000
+positions, 5 million vertex visits, 10,000 occupied tiles, 20,000 fragments
+and 1 MiB raw per tile, 64 MiB estimated fragment storage per zoom and
+128 MiB compressed tile payload. Split the input if limits are exceeded.
+These limits do not bound total process memory or the sidecar size.
+
 ## Compare dataset runs
 
 Choose two successful runs with the same stable ID scheme and comparable

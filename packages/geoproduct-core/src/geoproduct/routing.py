@@ -80,24 +80,47 @@ def route(
     patterns = (
         ("advice", r"^(explain|describe|what is|how (?:can|do|would) i)\b"),
         ("project", r"\b(?:create|start|plan|set up) (?:an? |my )?(?:\w+ ){0,3}project\b"),
-        ("pdf", r"\b(?:extract|verify|check|read|fetch|quote)\b.*\bpdfs?\b"),
-        ("raster", r"\b(raster|stac|cog|zonal stat(?:s|istics)|sample elevation)\b"),
-        ("diff", r"\b(diff|compare|changes? between)\b.*\b(runs?|snapshots?|datasets?)\b"),
-        ("formats", r"\b(export|save|write|deliver|convert)\b.*\b(geopackage|gpkg|geoparquet)\b"),
-        ("preview", r"\b(map preview|preview (?:a |the )?map|interactive map)\b"),
+        ("pdf", r"\b(?:compare|extract|verify|check|read|fetch|quote)\b.*\bpdfs?\b"),
+        (
+            "diff",
+            r"\b(?:diff|compare|changes? between)\b.*\b(?:runs?|snapshots?|datasets?|"
+            r"(?:last|previous|prior|earlier) (?:month|week|year|version))\b|"
+            r"\b(?:what changed|changes?) since\b",
+        ),
+        (
+            "raster",
+            r"\b(?:raster|stac|cog|zonal stat(?:s|istics)|elevation|dem|ndvi|"
+            r"satellite (?:data|imagery|images?)|(?:from|sample|using|analyze) "
+            r"(?:the )?imagery)\b|\b(?:average|mean|sum)\b.*\b(?:rainfall|"
+            r"temperature|ndvi|precipitation)\b.*\b(?:by|per|for each) "
+            r"(?:district|polygon)s?\b",
+        ),
+        (
+            "formats",
+            r"\b(?:export|save|write|deliver|convert|create|make|produce|generate|"
+            r"build|output|give me|turn)\b.*\b(?:geopackage|gpkg|geoparquet|parquet|pmtiles)\b|"
+            r"\b(?:geopackage|gpkg|geoparquet|parquet|pmtiles)\s+(?:export|output)\b|^pmtiles$",
+        ),
+        (
+            "preview",
+            r"\b(?:map preview|preview (?:a |the )?map|interactive map|show (?:it|them|"
+            r"these|the results) on (?:a |the )?map|map of (?:the )?results)\b",
+        ),
         ("overture", r"\boverture\b"),
         ("research", r"\b(research|nationwide|national inventory|cross-check)\b"),
         ("recurring", r"\b(repeat|recurring|daily|weekly|monthly|pipeline|scheduled)\b"),
+        ("buffer", r"\bbuffers?\b"),
         (
             "travel",
             r"\b(isochrones?|travel[ -]times?|(?:network|driving|walking) distance|"
             r"routes?|routing)\b",
         ),
-        ("buffer", r"\bbuffers?\b"),
         ("geocode", r"\b(geocod\w*|addresses)\b"),
         ("validate", r"\b(validat\w*|audit|check)\b"),
     )
-    task = text.strip().lower()
+    task = " ".join(text.lower().split())
+    task = re.sub(r"\bgeo[- ]+(parquet|package)\b", r"geo\1", task)
+    task = re.sub(r"\b(?:pm[- ]+tiles|vector tiles)\b", "pmtiles", task)
     kind = intent or next((k for k, p in patterns if re.search(p, task)), "clarify")
     offline = (
         bool(re.search(r"\b(offline|no network|without internet)\b", task))
@@ -215,11 +238,23 @@ def route(
         needed = ["input", "crs"]
         components = ["pipeline"]
         reason = "Keep the export manifest and provenance alongside the dataset."
-        if "geoparquet" in task:
+        target = re.split(
+            r"\b(?:to|into|as)\s+(?:an?\s+)?(?=(?:geoparquet|parquet|geopackage|gpkg|pmtiles)\b)",
+            task,
+        )[-1]
+        if "pmtiles" in target:
+            reason += (
+                " Use export.pmtiles for a 2D vector preview paired with the original records."
+            )
+            if any(importlib.util.find_spec(m) is None for m in ("pmtiles", "mapbox_vector_tile")):
+                missing.append("Review setup: uv sync --locked --all-packages --extra tiles")
+        if re.search(r"\bparquet\b", target):
+            reason += " Confirm GeoParquet is acceptable for the requested Parquet output."
+        if "parquet" in target:
             reason += " Use export.geoparquet."
             if importlib.util.find_spec("duckdb") is None:
                 missing.append("Review setup: uv sync --locked --all-packages --extra parquet")
-        if "gpkg" in task or "geopackage" in task:
+        if "gpkg" in target or "geopackage" in target:
             reason += " Use export.geopackage."
     elif kind == "preview":
         needed = ["input", "crs"]

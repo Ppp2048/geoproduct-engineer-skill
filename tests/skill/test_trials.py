@@ -68,3 +68,10 @@ def test_invalid_trials(results: dict[str, Any]) -> None:
     results.pop("audit-facility-csv")
     with pytest.raises(ValueError, match="one entry"):
         TRIALS["summary"](results)
+
+
+def test_archived_scores_cannot_be_used_for_current_skill(results: dict[str, Any]) -> None:
+    for case in results.values():
+        del case["protocol"]
+    with pytest.raises(ValueError, match="Stale protocol"):
+        TRIALS["summary"](results)

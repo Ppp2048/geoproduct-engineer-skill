@@ -30,6 +30,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+tiles = ["pmtiles==3.8.2", "mapbox-vector-tile==2.3.0"]
 parquet = ["duckdb==2.0.0"]
 raster = ["rasterio>=1.4.4,<2"]
 overture = [

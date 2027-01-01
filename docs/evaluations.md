@@ -141,6 +141,9 @@ python tools/skill_trials.py
 
 The last command validates the checked-in [assertion records](skill-evaluation-results.json)
 and recomputes differences without model calls. Keys are grader file stems.
+The scores labelled `preview-1ac915f` use the [original stage catalogue](eval-inputs/pipeline-spec-1ac915f.txt)
+and [original skill](eval-inputs/skill-1ac915f.txt) from before PMTiles. All other inputs still have to match. New trials use the
+current skill and cannot reuse the archived scores.
 Digests cover normalized prompts, case metadata, graders, fixtures and skill
 Markdown. Regenerate evidence after substantive changes. Never refresh a
 digest alone to pass a check.

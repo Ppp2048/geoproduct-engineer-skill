@@ -488,6 +488,14 @@ offline acquisition, retry and status, including refusal of unidentified
 licences even with confirmation. Registration alone grants no access.
 This does not integrate arbitrary pipeline providers into project acquisition.
 
+## Field verification follow-up
+
+Phase 1 adds an unprivileged Windows junction recovery case alongside real
+symlink tests. CI requires the latter on Windows. Local symlink restrictions
+remain. Two concurrent runs of 12 fetch contract cases passed with explicit
+cold-start allowances. Production deadlines and latency tests are unchanged.
+This sample does not exclude timing failures under other workloads.
+
 ## Task 2 - PDF evidence (Phases 4, 5 and 12)
 
 Implemented for source fetching and inline MCP evidence checks. Offline fixtures
@@ -499,7 +507,10 @@ A [reviewed USGS fact sheet](../live-checks.md#verify-a-reviewed-usgs-report)
 exercises a page-one match, altered year rejection and MCP dataset reload.
 A valid replacement invalidates a stale quote on recheck in offline tests.
 Other reports, provider availability and table accuracy remain unverified.
-OCR, automatic row ingestion and CLI-only quote verification are out of scope.
+[Local page review](../live-checks.md#local-pdf-review) adds opt-in English OCR
+and ruled table candidates. A rendered USGS passage, an image-only fixture,
+a complete synthetic grid and an incomplete grid were checked. Automatic
+row ingestion and CLI-only quote verification remain out of scope.
 
 ## Task 3 - Geometry-producing stages (Phase 6, partial)
 
@@ -518,7 +529,10 @@ have offline HTTP contract tests. MCP tests cover confirmation and persisted
 estimate evidence. See [setup](../onboarding.md#travel-estimates).
 [Self-hosted OSRM on Monaco](../live-checks.md#reproduce-the-monaco-graph-check)
 passed pipeline reload with credited estimates. A failed route followed by a
-successful retry and cache reuse is tested offline. Live Valhalla is unverified.
+successful retry and cache reuse is tested offline. The self-hosted
+[Valhalla comparison](../live-checks.md#reproduce-the-valhalla-comparison)
+matched the Monaco engine response after reload. Error metrics have synthetic
+coverage. Observed travel times and live contours remain unverified.
 Other graphs, snapping quality, traffic and graph rights remain
 operator checks. No graph hosting, matrix solver, itinerary or OSRM contours.
 
@@ -596,7 +610,7 @@ offline evaluation. Keep live use and unattended deployment gated.
 | Task | Evidence and scope | Remaining decision or check |
 |---|---|---|
 | 1 Project MCP | `test_projects.py` exercises all eight tools via an MCP client and the permission boundary. | Test the intended desktop host and a permitted live source before remote use. |
-| 2 PDF | `test_pdf_evidence.py` uses synthetic documents and page-specific excerpts. | Check representative reports manually. No OCR or automatic table interpretation. |
+| 2 PDF | `test_pdf_evidence.py` uses synthetic documents and page-specific excerpts. | Check representative reports manually. Local OCR and grid output require human review. |
 | 3 Geometry | `test_geoprocess.py` and the refresh workflow check operations, seam policy, metre buffers and calculation evidence. | Respect the local 2D limits. No general reprojection or global accuracy claim. |
 | 4 Travel | `test_travel.py` checks mock engine contracts, cancellation and malformed responses. | Verify the actual graph version, permissions and snapping before relying on results. |
 | 5 Raster | `test_stac.py` checks window reads, costs, missing cells and changed assets. | Test approved live storage and representative grids. No automatic scaling or mosaics. |

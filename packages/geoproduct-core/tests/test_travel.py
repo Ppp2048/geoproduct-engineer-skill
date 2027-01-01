@@ -260,3 +260,18 @@ def test_failed_network_response_does_not_poison_retry(tmp_path: Path) -> None:
     assert (
         saved.data.records[0].attributes["route"] == recovered.data.records[0].attributes["route"]
     )
+
+
+def test_timing_reference_errors() -> None:
+    from geoproduct.providers.travel_validation import timing_errors
+
+    assert timing_errors(100, [80, 110]) == {
+        "trips": 2,
+        "estimate_s": 100,
+        "bias_s": 5,
+        "mae_s": 15,
+        "max_error_s": 20,
+    }
+    for bad in ([], [0], [-1], [True], [float("inf")], [float("nan")], [10] * 10001):
+        with pytest.raises(ValueError, match="trip"):
+            timing_errors(100, bad)

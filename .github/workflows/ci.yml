@@ -55,10 +55,15 @@ jobs:
       - run: uv sync --locked
       # Live-service tests are opt-in (GEOPRODUCT_LIVE_TESTS=1) and never run here.
       - run: uv run pytest
+        env:
+          GEOPRODUCT_REQUIRE_LINKS: '1'
       - name: Reload GeoPackage, GeoParquet and PMTiles bundles
         run: uv run --locked --all-packages --extra parquet --extra tiles pytest -q packages/geoproduct-core/tests/test_formats.py packages/geoproduct-core/tests/test_tiles.py
       - name: Exercise STAC with synthetic cloud-optimized GeoTIFFs
         run: uv run --locked --all-packages --extra raster pytest -q packages/geoproduct-core/tests/test_stac.py
+      - name: Check ruled PDF tables and review limits
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: uv run --locked --all-packages --extra pdf --extra pdf-review pytest -q packages/geoproduct-core/tests/test_pdf_review.py
       - name: Exercise optional PDF evidence with synthetic documents
         run: uv run --locked --all-packages --extra pdf pytest -q packages/geoproduct-mcp/tests/test_pdf_evidence.py
 

@@ -507,7 +507,9 @@ def test_partial_receipt_write_is_recoverable(tmp_path: Path, children: list[Chi
     assert_clean(tmp_path)
 
 
+@pytest.mark.parametrize("link_kind", ["symlink", "junction"] if os.name == "nt" else ["symlink"])
 def test_directory_symlink_is_rejected_before_recovery_mutation(
+    link_kind: str,
     tmp_path: Path,
     corrupt_registry: Path,
     children: list[Child],
@@ -525,10 +527,17 @@ def test_directory_symlink_is_rejected_before_recovery_mutation(
     child.kill()
     moved = tmp_path / "moved"
     b.parent.rename(moved)
-    try:
-        b.parent.symlink_to(moved, target_is_directory=True)
-    except OSError:
-        pytest.skip("directory symlink creation unavailable")
+    if link_kind == "junction":
+        # A Windows directory junction needs no symbolic-link privilege.
+        import _winapi
+
+        _winapi.CreateJunction(str(moved), str(b.parent))
+        assert b.parent.is_junction()
+    else:
+        try:
+            b.parent.symlink_to(moved, target_is_directory=True)
+        except OSError:
+            pytest.skip("directory symlink creation unavailable")
     before = snapshot(tmp_path)
     with pytest.raises(ValueError, match="invalid publish journal paths"):
         Workspace.recover_publish_transactions(directory)

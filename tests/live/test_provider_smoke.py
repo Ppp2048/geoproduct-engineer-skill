@@ -260,6 +260,22 @@ def test_local_report(tmp_path: Path) -> None:
         assert candidate["pdf_sha256"] == digest
         assert candidate["status"] == "needs_review"
         assert "Since 1972" in candidate["ocr"]["text"]
+        selected = review(path, 3, table_box=[48, 115, 564, 309])
+        assert selected["pdf_sha256"] == digest
+        grid = selected["ruled_tables"][0]
+        assert len(grid["rows"]) == 12
+        assert all(len(row) == 7 for row in grid["rows"])
+        assert grid["rows"][0][0] == "Coastal/Aerosol"
+        assert grid["rows"][4][0] == "Near-Infrared (NIR)"
+        assert grid["rows"][11] == [None, "Band 11", None, None, "--", "--", None]
+        assert [(s["row"], s["column"], s["rowspan"], s["colspan"]) for s in grid["spans"]] == [
+            (4, 0, 2, 1),
+            (4, 6, 2, 1),
+            (10, 0, 2, 1),
+            (10, 2, 2, 1),
+            (10, 3, 2, 1),
+            (10, 6, 2, 1),
+        ]
     quote = Evidence(
         id="ev",
         source_id=sid,

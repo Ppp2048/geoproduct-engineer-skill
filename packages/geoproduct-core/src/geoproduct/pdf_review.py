@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import importlib
 import io
+import itertools
 import json
 import math
 import subprocess
@@ -16,7 +17,96 @@ MAX_PIXELS = 12_000_000
 MAX_TEXT = 100_000
 
 
-def _review(raw: bytes, page: int, tessdata: Path | None) -> dict[str, Any]:
+def _selected_grid(
+    sheet: Any, box: list[float], columns: list[float], rows: list[float]
+) -> dict[str, Any]:
+    """Only explicit review mode can represent spanning cells."""
+    if (
+        len(box) != 4
+        or len(columns) > 31
+        or len(rows) > 499
+        or any(type(n) not in (int, float) or not math.isfinite(n) for n in [*box, *columns, *rows])
+    ):
+        raise ValueError("Invalid grid bounds.")
+    left, top, right, bottom = box
+    settings: dict[str, Any] = {}
+    for axis, edges in (
+        ("vertical", [left, *columns, right]),
+        ("horizontal", [top, *rows, bottom]),
+    ):
+        if any(b - a <= 3 for a, b in itertools.pairwise(edges)):
+            raise ValueError("Guides must increase by more than three points.")
+        settings[axis + "_strategy"] = "explicit" if len(edges) > 2 else "lines"
+        settings["explicit_" + axis + "_lines"] = edges
+    area = sheet.crop(tuple(box))
+    for char in sheet.chars:
+        if (
+            char["x1"] <= left
+            or char["x0"] >= right
+            or char["bottom"] <= top
+            or char["top"] >= bottom
+            or not char["text"].strip()
+        ):
+            continue
+        if char["x0"] < left or char["x1"] > right or char["top"] < top or char["bottom"] > bottom:
+            raise ValueError("Table boundary crosses text.")
+        if any(char["x0"] < x < char["x1"] for x in columns) or any(
+            char["top"] < y < char["bottom"] for y in rows
+        ):
+            raise ValueError("Guide crosses text.")
+    grids = area.find_tables(settings)
+    if len(grids) != 1 or any(abs(a - b) > 2 for a, b in zip(grids[0].bbox, box, strict=True)):
+        raise ValueError("Select exactly one complete grid.")
+    grid = grids[0]
+    xs = sorted({x for cell in grid.cells for x in (cell[0], cell[2])})
+    ys = sorted({y for cell in grid.cells for y in (cell[1], cell[3])})
+    if not (3 <= len(xs) <= 33 and 3 <= len(ys) <= 501):
+        raise ValueError("Unsupported table dimensions.")
+    values = grid.extract()
+    if any("\ufffd" in (value or "") for row in values for value in row):
+        raise ValueError("Undecodable table text.")
+    if len(values) != len(ys) - 1 or any(len(row) != len(xs) - 1 for row in values):
+        raise ValueError("Inconsistent table axes.")
+    covered: set[tuple[int, int]] = set()
+    spans = []
+    for r, row in enumerate(grid.rows):
+        for col, cell in enumerate(row.cells):
+            if cell is None:
+                if values[r][col] is not None:
+                    raise ValueError("Unexpected text outside cell.")
+                continue
+            x0, y0, x1, y1 = cell
+            if (x0, y0) != (xs[col], ys[r]) or not (values[r][col] or "").strip():
+                raise ValueError("Empty or ambiguous cell.")
+            height = ys.index(y1) - r
+            width = xs.index(x1) - col
+            for i in range(r, r + height):
+                for j in range(col, col + width):
+                    if (i, j) in covered:
+                        raise ValueError("Overlapping cells.")
+                    covered.add((i, j))
+            if height > 1 or width > 1:
+                spans.append({"row": r, "column": col, "rowspan": height, "colspan": width})
+    if len(covered) != (len(xs) - 1) * (len(ys) - 1):
+        raise ValueError("Table has a gap.")
+    return {
+        "bbox_points": list(grid.bbox),
+        "rows": values,
+        "spans": spans,
+        "x_edges": xs,
+        "y_edges": ys,
+        "selection": {"box": box, "columns": columns, "rows": rows},
+    }
+
+
+def _review(
+    raw: bytes,
+    page: int,
+    tessdata: Path | None,
+    table_box: list[float] | None = None,
+    columns: list[float] | None = None,
+    rows_at: list[float] | None = None,
+) -> dict[str, Any]:
     if not raw.startswith(b"%PDF-") or len(raw) > MAX_BYTES or not 1 <= page <= 500:
         raise ValueError("Expected a PDF up to 8 MiB and page 1 through 500.")
     plumber = importlib.import_module("pdfplumber")
@@ -27,8 +117,16 @@ def _review(raw: bytes, page: int, tessdata: Path | None) -> dict[str, Any]:
         sheet = pdf.pages[0]
         if len(sheet.edges) > 2000 or len(sheet.chars) > MAX_TEXT:
             raise ValueError("Page exceeds review limits.")
-        for grid in sheet.find_tables(
-            {"vertical_strategy": "lines_strict", "horizontal_strategy": "lines_strict"}
+        if table_box is None and (columns or rows_at):
+            raise ValueError("Guides require a table box.")
+        if table_box is not None:
+            tables.append(_selected_grid(sheet, table_box, columns or [], rows_at or []))
+        for grid in (
+            []
+            if table_box is not None
+            else sheet.find_tables(
+                {"vertical_strategy": "lines_strict", "horizontal_strategy": "lines_strict"}
+            )
         ):
             rows = grid.extract()
             if len(tables) >= 20 or len(rows) > 500 or any(len(row) > 32 for row in rows):
@@ -84,8 +182,22 @@ def _review(raw: bytes, page: int, tessdata: Path | None) -> dict[str, Any]:
     return result
 
 
-def review(path: Path, page: int, tessdata: Path | None = None) -> dict[str, Any]:
+def review(
+    path: Path,
+    page: int,
+    tessdata: Path | None = None,
+    *,
+    table_box: list[float] | None = None,
+    columns: list[float] | None = None,
+    rows_at: list[float] | None = None,
+) -> dict[str, Any]:
     """Use a disposable parser process. Only pass trusted local inputs."""
+    if (
+        (table_box is not None and len(table_box) != 4)
+        or len(columns or []) > 31
+        or len(rows_at or []) > 499
+    ):
+        raise ValueError("Invalid grid bounds.")
     if path.is_symlink() or not path.is_file():
         raise ValueError("Expected a regular PDF file.")
     with path.open("rb") as stream:
@@ -100,6 +212,7 @@ def review(path: Path, page: int, tessdata: Path | None = None) -> dict[str, Any
                 "from geoproduct.pdf_review import _worker; _worker()",
                 str(page),
                 str(tessdata.resolve(strict=True)) if tessdata else "",
+                json.dumps([table_box, columns, rows_at], allow_nan=False),
             ],
             input=raw,
             stdout=subprocess.PIPE,
@@ -128,6 +241,7 @@ def _worker() -> None:
             sys.stdin.buffer.read(MAX_BYTES + 1),
             int(sys.argv[1]),
             Path(sys.argv[2]) if sys.argv[2] else None,
+            *json.loads(sys.argv[3]),
         )
     except ImportError:
         sys.exit("Install the pdf-review extra.")
@@ -143,9 +257,26 @@ def main() -> None:
     parser.add_argument(
         "--tessdata", type=Path, help="Trusted English model directory to enable OCR"
     )
+    parser.add_argument(
+        "--table-box", nargs=4, type=float, metavar=("LEFT", "TOP", "RIGHT", "BOTTOM")
+    )
+    parser.add_argument("--columns", nargs="+", type=float, help="Interior x boundaries in points")
+    parser.add_argument("--rows", nargs="+", type=float, help="Interior y boundaries in points")
     args = parser.parse_args()
     try:
-        print(json.dumps(review(args.pdf, args.page, args.tessdata), allow_nan=False))
+        print(
+            json.dumps(
+                review(
+                    args.pdf,
+                    args.page,
+                    args.tessdata,
+                    table_box=args.table_box,
+                    columns=args.columns,
+                    rows_at=args.rows,
+                ),
+                allow_nan=False,
+            )
+        )
     except (ValueError, OSError) as error:
         parser.error(str(error))
 

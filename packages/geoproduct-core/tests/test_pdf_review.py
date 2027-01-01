@@ -11,7 +11,7 @@ import pytest
 from geoproduct.pdf_review import MAX_BYTES, _review, review
 
 
-def grid(*, incomplete: bool = False) -> bytes:
+def grid(*, incomplete: bool = False, layout: str = "closed") -> bytes:
     pdf = pytest.importorskip("pypdf")
     g = pdf.generic
     writer = pdf.PdfWriter()
@@ -29,6 +29,10 @@ def grid(*, incomplete: bool = False) -> bytes:
     stream = g.DecodedStreamObject()
     lines = [f"{x} 30 m {x} 150 l S" for x in (30, 150, 270)]
     lines.extend(f"30 {y} m 270 {y} l S" for y in (30, 90, 150))
+    if layout == "merged":
+        lines[1] = "150 30 m 150 90 l S"
+    if layout == "borderless":
+        lines = []
     for x, y, text in [(40, 115, "Site"), (160, 115, "Beds"), (40, 55, "North"), (160, 55, "12")]:
         if not (incomplete and text == "12"):
             lines.append(f"BT /F1 14 Tf {x} {y} Td ({text}) Tj ET")
@@ -92,3 +96,35 @@ def test_image_only_ocr(tmp_path: Path) -> None:
     assert result["table_status"] == "no_ruled_grid_detected"
     assert result["ruled_tables"] == []
     assert result["status"] == "needs_review"
+
+
+def test_selected_merged_and_borderless_grids(tmp_path: Path) -> None:
+    pytest.importorskip("pdfplumber")
+    box = [30, 50, 270, 170]
+    path = tmp_path / "merged.pdf"
+    path.write_bytes(grid(layout="merged"))
+    result = review(path, 1, table_box=box)
+    table = result["ruled_tables"][0]
+    assert table["rows"] == [["Site Beds", None], ["North", "12"]]
+    assert table["spans"] == [{"row": 0, "column": 0, "rowspan": 1, "colspan": 2}]
+    assert result["status"] == "needs_review"
+    path.write_bytes(grid(layout="borderless"))
+    assert review(path, 1)["ruled_tables"] == []
+    guided = review(path, 1, table_box=box, columns=[150], rows_at=[110])
+    table = guided["ruled_tables"][0]
+    assert table["rows"] == [["Site", "Beds"], ["North", "12"]]
+    assert table["spans"] == []
+    assert table["selection"] == {"box": box, "columns": [150], "rows": [110]}
+    with pytest.raises(ValueError, match="ambiguous"):
+        _review(grid(incomplete=True), 1, None, box)
+    with pytest.raises(ValueError, match="increase"):
+        _review(grid(), 1, None, box, [150, 140])
+    with pytest.raises(ValueError, match="bounds"):
+        _review(grid(), 1, None, [30, 50, float("nan"), 170])
+    with pytest.raises(ValueError, match="require"):
+        _review(grid(), 1, None, None, [150])
+
+    with pytest.raises(ValueError, match="crosses text"):
+        _review(grid(), 1, None, box, [44])
+    with pytest.raises(ValueError, match="boundary"):
+        _review(grid(), 1, None, [44, 50, 270, 170])

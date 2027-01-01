@@ -774,3 +774,29 @@ and mean confidence. Confidence is not a calibrated correctness probability.
 JSON output is capped at one million characters. Only needs_review output
 is accepted. The CLI does not update MCP sources or promote OCR to verified
 evidence. Existing fetch and page matching retain their original semantics.
+
+## Historical route timing
+
+The Seattle benchmark uses the same bounded routing client and validation
+as ordinary estimates. Only the path-aware call requests a single Valhalla
+polyline6 leg with a maximum of 5,000 positions. Path and time must come from
+one response. Malformed routes stop evaluation. Only the benchmark CLI
+requires a pinned trace and loopback endpoint. Existing routing outputs
+are unchanged.
+
+Non-overlapping blocks share a boundary point. Every timestamp step must
+be one second. The comparison uses a local equirectangular approximation
+at each origin, densification to at most 20 m spacing and discrete Frechet
+distance to account for point order. A 50 m threshold screens different
+paths before timing aggregation. This heuristic cannot identify a road
+uniquely. See [observations and exclusions](live-checks.md#compare-real-elapsed-times-in-seattle).
+
+## Selected PDF grids
+
+Explicit table selection adds grid coordinates, user guides and zero-based
+span anchors to candidate tables. Cell boxes must tile the detected axes
+without overlap or gaps. Only a span can account for a null slot. Empty
+anchor cells, broken text decoding with replacement characters and guides
+cutting visible glyph boxes cause rejection. Check clipped text and headers
+visually. The default strict mode still rejects merged cells. Results remain
+subject to human review and never promote extracted values to evidence.

@@ -243,3 +243,20 @@ def test_response_limits_and_redaction(tmp_path: Path, status: int) -> None:
     assert error.value.code == (ErrorCode.too_large if status == 200 else ErrorCode.provider_error)
     assert "private-message" not in str(error.value)
     assert len(calls) == 1
+
+
+def test_failed_network_response_does_not_poison_retry(tmp_path: Path) -> None:
+    calls: list[httpx2.Request] = []
+    with pytest.raises(GeoProductError) as error:
+        run(tmp_path, calls, {"code": "NoRoute", "routes": []})
+    assert error.value.code == ErrorCode.provider_error
+    assert len(calls) == 1
+    recovered = run(tmp_path, calls, OSRM)
+    assert recovered.providers[0].cache_hits == 0
+    assert len(calls) == 2
+    saved = run(tmp_path, calls, OSRM)
+    assert len(calls) == 2
+    assert saved.providers[0].cache_hits == 1
+    assert (
+        saved.data.records[0].attributes["route"] == recovered.data.records[0].attributes["route"]
+    )

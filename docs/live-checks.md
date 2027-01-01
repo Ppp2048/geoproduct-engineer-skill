@@ -22,9 +22,37 @@ requests require an identifying `GEOPRODUCT_USER_AGENT`. All switches use
 | GEOPRODUCT_LIVE_TIME_PROJECT | Same project limits, dated places | Explicit source-update window and exclusion counts |
 | GEOPRODUCT_LIVE_EARTH_SEARCH | One STAC item and bounded Sentinel red-band window, allow minutes and several MB | One sample with UTM CRS and evidence |
 | GEOPRODUCT_LIVE_OSRM | Public Berlin demo coordinates, one small response, allow 30 s | Response parser only, no graph approval |
-| GEOPRODUCT_LIVE_GRAPH | Approved self-hosted engine covering Berlin, allow 30 s per attempt, 2 MB response cap | Graph configuration accepted, positive distance and duration, uncached |
+| GEOPRODUCT_LIVE_GRAPH | Approved self-hosted engine covering Berlin or Monaco, allow 30 s per attempt, 2 MB response cap | Graph configuration accepted, positive distance and duration, uncached |
 | GEOPRODUCT_USGS_LIVE | One public feed up to 1 MB, allow a minute | Acquisition and validated reopen |
 | GEOPRODUCT_LIVE_PDF_DIR | Absolute local directory containing reviewed report.pdf, 8 MiB maximum, 30 s extraction subprocess | Nonempty page text and matching digest. No OCR, upload or semantic grading |
+
+## Reproduce the Monaco graph check
+
+Build locally with [OSRM v26.11.0](https://github.com/Project-OSRM/osrm-backend/releases/tag/v26.11.0)
+and its matching car profile. The Windows x64 run used the
+[Monaco extract](https://download.geofabrik.de/europe/monaco/monaco-261231.osm.pbf)
+saved as monaco.osm.pbf, SHA-256
+`c2b6fde8432e6bfbee34e2012a47ef0f4bfd7ca2b239f5e17ed88ebb41dba9ce`.
+Credit [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+via Geofabrik, ODbL 1.0.
+
+```sh
+osrm-extract --threads 2 -p profiles/car.lua monaco.osm.pbf
+osrm-partition --threads 2 monaco.osrm
+osrm-customize --threads 2 monaco.osrm
+osrm-routed --ip 127.0.0.1 --port 5000 --threads 2 --algorithm mld monaco.osrm
+```
+
+Set the routing fields below to `http://127.0.0.1:5000`, `osrm`, `driving`,
+`osm-` followed by the actual extract digest, `ODbL-1.0` and the credit above.
+Set an identifying user agent, `GEOPRODUCT_LIVE_GRAPH=1` and
+`GEOPRODUCT_GRAPH_CASE=monaco` (default Berlin). Run the live command above
+with `-k self_hosted -s`, then stop the service. From OSM node 21912089 to
+1918966551 the reopened estimate was 1247.3 m and 128.3 s. These values can
+change with graph and profile. The test checks one uncached request, positive
+estimates, endpoints, operator metadata and evidence links after reload.
+
+## Provider configuration
 
 Overture requires `GEOPRODUCT_OVERTURE_CATALOG` with release, network
 permission, theme licences and attribution, plus spatial index for indexed

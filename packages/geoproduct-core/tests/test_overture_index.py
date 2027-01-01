@@ -178,3 +178,72 @@ def test_remote_scan_fails_before_parquet_without_permission(monkeypatch):
     with pytest.raises(GeoProductError) as listing:
         list(overture._scan([pattern], AREA, "tests/1", True, index.Budget(100)))
     assert listing.value.code == ErrorCode.too_large
+
+
+def test_rolling_index_keeps_order_and_four_slots(monkeypatch):
+    from threading import Event, Lock
+
+    lock = Lock()
+    refill = Event()
+    count = peak = 0
+
+    def fetch(client, path, deadline, budget):
+        nonlocal count, peak
+        with lock:
+            count += 1
+            peak = max(count, peak)
+        if path == "0":
+            assert refill.wait(8)
+        if path == "4":
+            refill.set()
+        with lock:
+            count -= 1
+        return AREA, 1
+
+    monkeypatch.setattr(index, "_item", fetch)
+    paths = list(map(str, range(8)))
+    assert index.select_files(paths, AREA, "tests/1") == paths
+    assert peak <= 4
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "expected"),
+    [(503, {}, 2), (403, {}, 1), (429, {}, 1), (503, {"Retry-After": "5"}, 1)],
+)
+def test_bounded_index_retry(monkeypatch, status, headers, expected):
+    import time
+
+    calls = []
+
+    def reply(request):
+        calls.append(request)
+        if len(calls) == 1:
+            return httpx2.Response(status, headers=headers)
+        return httpx2.Response(200, stream=httpx2.ByteStream(json.dumps(item()).encode()))
+
+    with httpx2.Client(transport=httpx2.MockTransport(reply)) as client:
+        if expected == 2:
+            assert index._item(client, PATH, time.monotonic() + 10)[1] == 138
+        else:
+            with pytest.raises(ValueError, match="unavailable Overture metadata"):
+                index._item(client, PATH, time.monotonic() + 10)
+    assert len(calls) == expected
+
+
+def test_retry_respects_deadline_and_attempt_limit(monkeypatch):
+    import time
+
+    calls = []
+
+    def unavailable(request):
+        calls.append(request)
+        raise httpx2.ConnectTimeout("offline")
+
+    with httpx2.Client(transport=httpx2.MockTransport(unavailable)) as client:
+        with pytest.raises(httpx2.ConnectTimeout):
+            index._item(client, PATH, time.monotonic() + 5)
+        assert len(calls) == 2
+        monkeypatch.setattr(index.time, "monotonic", lambda: 10.0)
+        with pytest.raises(TimeoutError):
+            index._item(client, PATH, 10.1)
+        assert len(calls) == 3

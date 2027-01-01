@@ -28,7 +28,7 @@ from geoproduct.project import AreaOfInterest
 from geoproduct.providers.base import FeatureQuery, Release, Theme
 from geoproduct.providers.overture_settings import from_env, installed
 from geoproduct.providers.settings import HttpSettings
-from geoproduct.schemas import Area, Record
+from geoproduct.schemas import Area, ErrorCode, Record
 from geoproduct.source_registry import SourceRecord, UsageRequest, check_usage
 
 TRANSFORM = "overture-whole-features-within/v1"
@@ -327,6 +327,11 @@ class OvertureConnector(Connector):
                 check()
                 raw = execute(scan, deadline, check=check)
         except GeoProductError as exc:
+            if exc.code == ErrorCode.timeout:
+                raise LocalConnectorError(
+                    "timeout",
+                    "Overture scan deadline expired. Retry later or use a verified project mirror.",
+                ) from exc
             raise LocalConnectorError(exc.code.value, "Overture scan refused or failed.") from exc
         check()
         if len(raw) > request.max_bytes:

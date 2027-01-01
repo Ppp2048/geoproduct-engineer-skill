@@ -7,7 +7,7 @@ import json
 import math
 import re
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from threading import Lock
 from typing import Any
 
@@ -77,10 +77,28 @@ def _item(
         raise ValueError("unsupported indexed partition")
     release, theme, kind, part = match.groups()
     url = f"{_ROOT}/{release}/{theme}/{kind}/{part}/{part}.json"
-    with client.stream("GET", url) as response:
-        body = (budget or Budget(MAX_ITEM)).metadata(response, MAX_ITEM)
+    budget = budget or Budget(MAX_ITEM)
+    for attempt in range(2):
         if time.monotonic() >= deadline:
             raise TimeoutError
+        try:
+            with client.stream("GET", url) as response:
+                if (
+                    attempt
+                    or response.status_code not in (502, 503, 504)
+                    or "retry-after" in response.headers
+                ):
+                    body = budget.metadata(response, MAX_ITEM)
+                    break
+        except (httpx2.ConnectError, httpx2.ReadTimeout, httpx2.ConnectTimeout, httpx2.ReadError):
+            if attempt:
+                raise
+        # One retry per idempotent lookup. Never reset the shared byte or time budget.
+        if time.monotonic() + 0.25 >= deadline:
+            raise TimeoutError
+        time.sleep(0.25)
+    if time.monotonic() >= deadline:
+        raise TimeoutError
     item: dict[str, Any] = json.loads(body)
     asset = item["assets"]["aws"]
     size = asset["file:size"]
@@ -107,7 +125,6 @@ def select_files(
 ) -> list[str]:
     west, south, east, north = area
     budget = budget or Budget(512 * 1024**2)
-    selected = []
     total = 0
     deadline = time.monotonic() + 300
     with (
@@ -118,13 +135,27 @@ def select_files(
         ) as client,
         ThreadPoolExecutor(max_workers=4) as pool,
     ):
-        # Keep at most four requests outstanding, including when one fails.
-        for offset in range(0, len(files), 4):
+        # Refill free slots as soon as they finish. One slow partition must not
+        # hold up the next batch. Reconstruct listing order before scanning.
+        pending = iter(enumerate(files))
+        active: dict[Future[tuple[Bounds, int]], int] = {}
+        kept: set[int] = set()
+        while True:
             if time.monotonic() >= deadline:
                 raise TimeoutError
-            batch = files[offset : offset + 4]
-            jobs = [pool.submit(_item, client, path, deadline, budget) for path in batch]
-            for path, job in zip(batch, jobs, strict=True):
+            while len(active) < 4:
+                entry = next(pending, None)
+                if entry is None:
+                    break
+                i, path = entry
+                active[pool.submit(_item, client, path, deadline, budget)] = i
+            if not active:
+                break
+            done, _ = wait(
+                active, timeout=max(0, deadline - time.monotonic()), return_when=FIRST_COMPLETED
+            )
+            for job in done:
+                i = active.pop(job)
                 (left, bottom, right, top), size = job.result()
                 if bottom > north or top < south:
                     continue
@@ -135,11 +166,11 @@ def select_files(
                 if outside:
                     continue
                 total += size
-                selected.append(path)
-                if total > MAX_OBJECT_BYTES or len(selected) > MAX_SCAN:
+                kept.add(i)
+                if total > MAX_OBJECT_BYTES or len(kept) > MAX_SCAN:
                     raise GeoProductError(
                         ErrorCode.too_large,
                         "Overture scan exceeds 32 files or 8 GiB of indexed objects. "
                         "Narrow the area or use a mirror.",
                     )
-    return selected
+    return [files[i] for i in sorted(kept)]

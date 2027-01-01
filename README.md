@@ -183,7 +183,7 @@ Keeping them apart means each can be installed, versioned and replaced on its ow
 
 ## What it can do
 
-**11 workflows** in the Agent Skill · **29 tools** in the MCP server · **31 stages** in the pipeline engine
+**11 workflows** in the Agent Skill · **29 tools** in the MCP server · **32 stages** in the pipeline engine
 
 | Task | How it works |
 |---|---|
@@ -199,7 +199,7 @@ Keeping them apart means each can be installed, versioned and replaced on its ow
 | [**PDF evidence**](docs/onboarding.md#pdf-evidence) | Check quotes against text on individual pages and flag candidate tables. Scanned images require separate OCR. |
 | **Spatial analysis** | Build [road buffers](docs/onboarding.md#road-buffers), estimate [travel times](docs/onboarding.md#travel-estimates) or sample a [raster band](docs/onboarding.md#raster-enrichment). |
 | [**Change tracking**](docs/onboarding.md#compare-dataset-runs) | Compare stable IDs, point displacement, field edits and building matches. Missing records may reflect changes in coverage. |
-| **Delivery** | Export GeoJSON or CSV, create an [offline review map](docs/onboarding.md#map-preview), or deliver [GeoPackage and GeoParquet](docs/onboarding.md#geopackage-and-geoparquet) with their provenance and manifests. |
+| **Delivery** | Export GeoJSON or CSV, package [PMTiles vector previews](docs/onboarding.md#pmtiles-vector-previews) with optional [XYZ inspection](docs/onboarding.md#pmtiles-vector-previews), create an [offline review map](docs/onboarding.md#map-preview), or deliver [GeoPackage and GeoParquet](docs/onboarding.md#geopackage-and-geoparquet) with their provenance and manifests. |
 | **Pipelines** | Declarative YAML or JSON specs, checked in one pass. Runs in the background, with progress and cancellation. Checkpoints per stage: a failed or cancelled run resumes where it stopped, even with corrected parameters. |
 
 <details>
@@ -394,7 +394,7 @@ flowchart LR
 - **Provenance.** A run records the spec, library versions, provider endpoints and data timestamps, and each stage's request count and cache hits. With the same provider data, a run gives the same output.
 
 <details>
-<summary><b>The 31 stages a pipeline can use</b></summary>
+<summary><b>The 32 stages a pipeline can use</b></summary>
 <br>
 
 | Step | Stages |
@@ -406,7 +406,7 @@ flowchart LR
 | Travel estimates | `enrich.route`, `spatial.isochrone` |
 | Derived geometry | `spatial.buffer`, `spatial.intersect`, `spatial.difference`, `spatial.dissolve`, `spatial.coverage` |
 | Check | `quality.confidence`, `validate.dataset`, `quality.gate`, `report.quality`, `report.diff` |
-| Export | `export.geojson`, `export.csv`, `export.geopackage`, `export.geoparquet`, `export.map_preview` |
+| Export | `export.geojson`, `export.csv`, `export.geopackage`, `export.geoparquet`, `export.pmtiles`, `export.map_preview` |
 
 `uv run geoproduct stages` lists them, and `uv run geoproduct stage <name>` describes one with its options.
 
@@ -451,7 +451,7 @@ require Valhalla. No public endpoint, live traffic guarantee or routing graph sh
 - **Overture.** [Check the optional extra](docs/onboarding.md#overture-maps) before use. Sample Town is synthetic. Try the [offline demo](docs/configuration.md#overture-maps) or follow the [project guide](docs/configuration.md#project-acquisition-with-overture) for public scans, pinned local files and UTC update filters. Check rights for each release. Live requests may time out.
 - **Raster.** One pinned COG band per stage. Synthetic offline tests only. No mosaics, signed URLs or automatic scale conversion.
 - **Providers.** Commercial providers and third-party provider plug-in loading remain open.
-- **Exports.** GeoJSON and CSV, plus pipeline GeoPackage and GeoParquet (optional `uv sync --locked --all-packages --extra parquet`). Deliver the latter two with their accompanying provenance and manifest files. See [vector export](docs/architecture.md#vector-export). The standalone HTML review map needs JavaScript and WebGL for full interaction.
+- **Exports.** GeoJSON and CSV, plus pipeline GeoPackage and GeoParquet (optional `uv sync --locked --all-packages --extra parquet`). Keep these bundles and PMTiles previews with their provenance and manifest files. See [vector export](docs/architecture.md#vector-export). The standalone HTML review map needs JavaScript and WebGL for full interaction.
 - **Research.** [Optional PDF extraction](docs/onboarding.md#pdf-evidence) checks quotes on individual pages and flags simple table candidates. No OCR. Scans without text stay `not_checked`. The server does not search the web: the agent researches with its own tools, and the server records and checks what it supplies.
 - **Single user.** The HTTP transport has no authentication, so it serves only loopback addresses. One workspace belongs to one user. The guard against running a run twice works within one process only.
 - **Scale.** Datasets are held in memory, and a stage may output at most 100,000 records by default. That suits datasets of thousands to tens of thousands of records.

@@ -55,7 +55,7 @@ def sample() -> RecordSet:
     )
 
 
-def run(root: Path, fmt: str, data: RecordSet) -> Path:
+def run(root: Path, fmt: str, data: RecordSet, **options: Any) -> Path:
     ws = Workspace(root / "workspace").ensure()
     out = root / "out"
     out.mkdir(exist_ok=True)
@@ -65,11 +65,18 @@ def run(root: Path, fmt: str, data: RecordSet) -> Path:
         ctx,
         data,
         stage.params.model_validate(
-            {"copy_to": str(root / "workspace" / "share"), "name": "sample"}
+            {"copy_to": str(root / "workspace" / "share"), "name": "sample", **options}
         ),
     )
     return (
-        root / "workspace" / "share" / ("sample.gpkg" if fmt == "geopackage" else "sample.parquet")
+        root
+        / "workspace"
+        / "share"
+        / {
+            "geopackage": "sample.gpkg",
+            "geoparquet": "sample.parquet",
+            "pmtiles": "sample.pmtiles",
+        }[fmt]
     )
 
 
@@ -85,9 +92,9 @@ def read(path: Path) -> list[Any]:
                 0,
             )
             return db.execute(query + "records ORDER BY fid").fetchall()
-    with closing(
-        import_module("duckdb").connect(config={"enable_geoparquet_conversion": False})
-    ) as reader:
+    with closing(import_module("duckdb").connect()) as reader:
+        reader.execute("LOAD parquet")
+        reader.execute("SET enable_geoparquet_conversion=false")
         meta = dict(
             reader.execute("SELECT key,value FROM parquet_kv_metadata(?)", [str(path)]).fetchall()
         )
@@ -182,7 +189,9 @@ def test_batch_boundary(tmp_path: Path) -> None:
     duckdb = pytest.importorskip("duckdb")
     data = RecordSet(records=[Record(id=f"site_{i}") for i in range(1024)] + [sample().records[0]])
     path = run(tmp_path, "geoparquet", data)
-    with closing(duckdb.connect(config={"enable_geoparquet_conversion": False})) as reader:
+    with closing(duckdb.connect()) as reader:
+        reader.execute("LOAD parquet")
+        reader.execute("SET enable_geoparquet_conversion=false")
         rows = reader.execute(
             "SELECT record_id,geometry FROM read_parquet(?)", [str(path)]
         ).fetchall()

@@ -64,7 +64,12 @@ def skill_files() -> list[Path]:
     ]
 
 
-def digest(case: Path) -> str:
+ARCHIVED_PROTOCOL = "preview-1ac915f"
+
+
+def digest(case: Path, *, protocol: str = "current") -> str:
+    if protocol not in ("current", ARCHIVED_PROTOCOL):
+        raise ValueError("Unknown evaluation protocol")
     files = [
         case / "prompt.md",
         case / "case.yaml",
@@ -74,10 +79,18 @@ def digest(case: Path) -> str:
     ]
     if case.name == "sample-town-hospitals-to-buildings":
         files.append(ROOT / "examples/pipelines/hospitals.yaml")
+    if protocol == "current" and case.name == "sample-town-hospitals-to-buildings":
+        files.append(SKILL / "scripts/check_dataset.py")
     h = hashlib.sha256()
     for path in files:
         h.update(path.relative_to(ROOT).as_posix().encode() + b"\0")
-        h.update(path.read_text(encoding="utf8").encode() + b"\0")
+        # Keep the original logical filename in the hash for historical evidence.
+        source = path
+        if protocol == ARCHIVED_PROTOCOL and path == SKILL / "references/pipeline-spec.md":
+            source = ROOT / "docs/eval-inputs/pipeline-spec-1ac915f.txt"
+        if protocol == ARCHIVED_PROTOCOL and path == SKILL / "SKILL.md":
+            source = ROOT / "docs/eval-inputs/skill-1ac915f.txt"
+        h.update(source.read_text(encoding="utf8").encode() + b"\0")
     return h.hexdigest()
 
 
@@ -85,11 +98,15 @@ def summary(results: dict[str, Any]) -> list[str]:
     cases = sorted(p for p in CASES.iterdir() if p.is_dir())
     if set(results) != {p.name for p in cases}:
         raise ValueError("Require exactly one entry per case")
-    rows = ["case | without | with | delta (assertions)"]
+    protocols = {entry.get("protocol", "current") for entry in results.values()}
+    if len(protocols) != 1:
+        raise ValueError("Do not mix evaluation protocols")
+    protocol = protocols.pop()
+    rows = [f"case ({protocol}) | without | with | delta (assertions)"]
     for case in cases:
         entry = results[case.name]
         checks = sorted((case / "graders").glob("*.md"))
-        if not checks or entry["sha256"] != digest(case):
+        if not checks or entry["sha256"] != digest(case, protocol=protocol):
             raise ValueError(f"Stale protocol: {case.name}")
         if entry.get("blocked"):
             if any(k in entry for k in ARMS) or not str(entry["blocked"]).strip():

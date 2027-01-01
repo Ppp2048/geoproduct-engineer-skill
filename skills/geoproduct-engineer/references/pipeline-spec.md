@@ -75,7 +75,8 @@ Kinds: `records`, `buildings`, `report`, `files`. A parameter in **bold** is req
 | `report.diff` | records to files | `baseline: {stage: previous}` (records), `name`, `copy_to`, `overwrite` [false]. Input is the newer snapshot. |
 | `report.quality` | report → files | `name`, `copy_to`, `overwrite` [false], `max_findings` [50] |
 | `export.geojson` | records → files | `name`, `copy_to`, `overwrite` [false], `include_provenance` [true], `description` |
-| `export.map_preview` | records to files | `name`, `title`, `color_by` (confidence or match), `basemap` [false], `copy_to`, `overwrite` [false] |
+| `export.map_preview` | records to files | `name`, `title`, `color_by` (confidence or match), `basemap` [false], `pmtiles` [false, generate embedded offline tiles from located records], `inspect_xyz` [false, source wireframes with pmtiles], `copy_to`, `overwrite` [false] |
+| `export.pmtiles` | records to files | `name`, `copy_to`, `overwrite` [false]. Optional tiles extra. Up to 5,000 point, line or polygon records within Web Mercator. Optional `large: true` allows 100,000 within tile budgets. Set `min_zoom` (0-10) to omit coarse levels. XYZ requires `z_mode: summary` for XY display with record Z ranges or `z_mode: embed` to include exact XYZ source geometry in metadata. Split seam crossings first. Check omitted_fragments_by_zoom for quantization loss. Use the sidecar for original positions and evidence. |
 | `export.geopackage`, `export.geoparquet` | records to files | `name`, `copy_to`, `overwrite` [false]. Parquet needs the parquet extra. Keep both JSON sidecars. |
 | `export.csv` | records → files | `name`, `copy_to`, `overwrite` [false], `attributes` [all], `geometry` [point; or wkt, none] |
 

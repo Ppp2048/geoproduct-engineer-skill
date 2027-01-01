@@ -55,8 +55,8 @@ jobs:
       - run: uv sync --locked
       # Live-service tests are opt-in (GEOPRODUCT_LIVE_TESTS=1) and never run here.
       - run: uv run pytest
-      - name: Reload GeoPackage and optional GeoParquet bundles
-        run: uv run --locked --all-packages --extra parquet pytest -q packages/geoproduct-core/tests/test_formats.py
+      - name: Reload GeoPackage, GeoParquet and PMTiles bundles
+        run: uv run --locked --all-packages --extra parquet --extra tiles pytest -q packages/geoproduct-core/tests/test_formats.py packages/geoproduct-core/tests/test_tiles.py
       - name: Exercise STAC with synthetic cloud-optimized GeoTIFFs
         run: uv run --locked --all-packages --extra raster pytest -q packages/geoproduct-core/tests/test_stac.py
       - name: Exercise optional PDF evidence with synthetic documents

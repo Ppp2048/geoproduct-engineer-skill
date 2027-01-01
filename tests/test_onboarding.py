@@ -194,3 +194,70 @@ def test_metric_buffer_route() -> None:
     assert "distance" in api["route"]("Buffer roads by -1 m", {}, set())["questions"]
     assert "distance" in api["route"]("Buffer 100 or 200 metres", {}, set())["questions"]
     assert api["route"]("Buffer roads by 100 m", {"crs": "EPSG:3857"}, set())["blockers"]
+
+
+def test_planner_parity(tmp_path: Path) -> None:
+    import anyio
+    from mcp import Client
+
+    from geoproduct.workspace import Workspace
+    from geoproduct_mcp.server import create_server
+    from geoproduct_mcp.tools.common import ServerState
+
+    cases = {
+        "formats": [
+            "Make a GeoParquet file",
+            "Create a gpkg",
+            "Produce GeoPackage",
+            "Give me parquet",
+            "Make vector tiles",
+            "PMTiles",
+            "save to Geo Parquet",
+            "write a parquet file",
+        ],
+        "diff": [
+            "Compare this month's buildings with last month's",
+            "Compare trees with last week",
+            "compare this with a previous run",
+            "compare parcels with an earlier snapshot",
+            "what changed since 2020",
+            "changes since yesterday",
+        ],
+        "pdf": ["compare two PDFs", "verify a PDF"],
+        "buffer": ["buffer the routes", "buffers around roads"],
+        "preview": ["show it on a map", "map of the results", "interactive map"],
+        "raster": [
+            "Average rainfall per district from satellite data",
+            "sample elevation",
+            "Read DEM",
+            "calculate NDVI",
+            "temperature from imagery",
+            "mean temperature per polygon",
+            "average rainfall by district",
+            "satellite imagery",
+            "get elevation",
+        ],
+        "clarify": [
+            "compare prices",
+            "make a file",
+            "give me flooring",
+            "a satellite phone",
+            "map of ideas",
+            "district budget",
+        ],
+        "project": ["start a raster project"],
+        "advice": ["explain vector tiles", "how do I compare two PDFs"],
+        "validate": ["validate my GeoParquet"],
+        "travel": ["route between sites"],
+    }
+
+    async def check() -> None:
+        state = ServerState(Workspace(tmp_path).ensure(), env={})
+        async with Client(create_server(state, groups=["projects"])) as client:
+            for intent, goals in cases.items():
+                for goal in goals:
+                    assert api["route"](goal, {}, set())["intent"] == intent, goal
+                    result = await client.get_prompt("plan_geographic_project", {"goal": goal})
+                    assert f'"intent": "{intent}"' in str(result.messages[0].content), goal
+
+    anyio.run(check)

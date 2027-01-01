@@ -32,6 +32,7 @@ ROUTE = dict(crs="EPSG:4326", engine="valhalla", profile="pedestrian", data_vers
         ("enrich.zonal_stats", RASTER),
         ("export.geopackage", {}),
         ("export.geoparquet", {}),
+        ("export.pmtiles", {}),
         ("report.diff", {"baseline": {"stage": "old"}}),
     ],
 )

@@ -386,3 +386,19 @@ Status values: **Proposed** needs your approval; **Accepted** is decided; **Open
 | 89 | Compare exact record IDs using a baseline stage reference or checked CLI run handles. | Avoid guessing identity. Keep old and new evidence references, separate point displacement from shape edits and require intact saved outputs. | Accepted |
 | 90 | Compare matched skill and control sessions with frozen graders and an explicit blocked state. | Separate text guidance from tool execution. Keep local transcripts private and report assertion evidence without counting refusals as misses. | Accepted |
 | 91 | Reject ambiguous provenance IDs before travel, raster, vector delivery and comparison. Preserve stage identity and separate upstream location observations in review outputs. | Prevent last-value selection from silently changing evidence and make derived geometry and refresh reports traceable. | Accepted |
+
+## Vector previews and geographic planning
+
+Use the optional pmtiles 3.8.2 writer (BSD-3-Clause) and mapbox-vector-tile
+2.3.0 codec (MIT), per the installed distribution metadata. Keep both out
+of the default install. Preserve dependency notices when distributing them.
+The archive can carry original XYZ in namespaced metadata. MVT consumers
+still receive XY geometry. A source wireframe uses original vertices so it
+does not infer a vertical datum or interpolate heights at cuts. Display
+metadata goes in the existing manifest description to retain v1 compatibility.
+
+For offline HTML, generate the archive in a private temporary directory and
+embed its decoded tile payloads. This avoids arbitrary archive paths, remote
+scripts and tile servers. Only explicitly requested tiled reviews pay this
+cost. The shared planner chooses one primary intent before suggesting an
+action. Advice, project planning and PDF evidence outrank further analysis.

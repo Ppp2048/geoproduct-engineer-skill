@@ -8,6 +8,7 @@ import json
 import os
 import re
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import Any, Literal
 
 from pydantic import StrictBool
@@ -29,6 +30,8 @@ MAX_DATA = 16 * 1024 * 1024
 class Preview(OutputParams):
     title: ShortText = "Dataset review"
     color_by: Literal["confidence", "match"] = "confidence"
+    pmtiles: StrictBool = False
+    inspect_xyz: StrictBool = False
     basemap: StrictBool = False
     """Include operator-declared raster tile settings. Readers opt in before any request."""
 
@@ -92,6 +95,30 @@ def _entry(record: Record) -> dict[str, Any]:
     }
 
 
+def _vector_tiles(ctx: StageContext, data: RecordSet, inspect_xyz: bool) -> dict[str, str]:
+    """Only decode an archive we just generated from the validated review layer."""
+    from importlib import import_module
+
+    from geoproduct.stages._common import provenance_index
+    from geoproduct.stages.tiles import write_tiles
+
+    provenance_index(data)
+    result = {}
+    size = 0
+    with TemporaryDirectory() as folder:
+        path = Path(folder) / "review.pmtiles"
+        write_tiles(ctx, data, path, summarize=inspect_xyz, embed=inspect_xyz)
+        reader = import_module("pmtiles.reader")
+        for (z, x, y), compressed in reader.all_tiles(reader.MemorySource(path.read_bytes())):
+            ctx.check()
+            encoded = base64.b64encode(gzip.decompress(compressed)).decode("ascii")
+            size += len(encoded)
+            if size > MAX_DATA:
+                raise GeoProductError(ErrorCode.too_large, "Embedded vector tiles exceed 16 MiB.")
+            result[f"{z}/{x}/{y}"] = encoded
+    return result
+
+
 def _payload(
     ctx: StageContext, data: RecordSet, params: Preview, tiles: dict[str, str] | None
 ) -> str:
@@ -111,7 +138,9 @@ def _payload(
                 raise ValueError("Use typed record geometry.")
         rows.append(_entry(record))
     geometries = [row["geometry"] for row in rows if row["geometry"] is not None]
-    if geometries:
+    if params.inspect_xyz and not params.pmtiles:
+        raise ValueError("inspect_xyz requires pmtiles: true")
+    if geometries and not params.pmtiles:
         for shape in _normalize(ctx, geometries, Spatial(crs="EPSG:4326")):
             if max(abs(shape.bounds[1]), abs(shape.bounds[3])) > 85.0511287798066:
                 raise ValueError("Latitude outside Web Mercator. No clipping applied.")
@@ -123,7 +152,7 @@ def _payload(
         s.model_dump(mode="json", include={"id", "title", "licence", "attribution", "url_or_ref"})
         for s in data.sources
     ]
-    payload = {
+    payload: dict[str, Any] = {
         "title": params.title,
         "color": params.color_by,
         "rows": rows,
@@ -131,6 +160,9 @@ def _payload(
         "evidence": evidence,
         "tiles": tiles,
     }
+    if params.pmtiles:
+        payload["vectorTiles"] = _vector_tiles(ctx, data, params.inspect_xyz)
+        payload["inspectXYZ"] = params.inspect_xyz
     text = json.dumps(payload, ensure_ascii=True, separators=(",", ":"), allow_nan=False).replace(
         "<", r"\u003c"
     )
@@ -178,7 +210,7 @@ def _page(payload: str, origin: str) -> bytes:
 
 @stage(
     name="export.map_preview",
-    version="2",
+    version="3",
     params=Preview,
     input=DataKind.records,
     output=DataKind.files,

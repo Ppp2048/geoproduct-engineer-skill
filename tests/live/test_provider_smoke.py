@@ -113,9 +113,15 @@ def test_self_hosted_route() -> None:
 @pytest.mark.skipif(
     not os.getenv("GEOPRODUCT_LIVE_PDF_DIR"), reason="requires a reviewed local PDF"
 )
-def test_local_report() -> None:
+def test_local_report(tmp_path: Path) -> None:
     import subprocess
     import sys
+    from hashlib import sha256
+
+    from geoproduct.engine import RecordSet
+    from geoproduct.schemas import Evidence, ExcerptCheck, SourceType
+    from geoproduct_mcp.tools import records, sources
+    from geoproduct_mcp.tools.common import Job, ServerState
 
     folder = Path(os.environ["GEOPRODUCT_LIVE_PDF_DIR"]).resolve(strict=True)
     report = folder / "report.pdf"
@@ -126,6 +132,11 @@ def test_local_report() -> None:
         raw = stream.read(8 * 1024**2 + 1)
     assert len(raw) <= 8 * 1024**2
     assert raw.startswith(b"%PDF-")
+    case = os.environ.get("GEOPRODUCT_PDF_CASE", "report")
+    assert case in {"report", "usgs-landsat"}
+    digest = sha256(raw).hexdigest()
+    if case == "usgs-landsat":
+        assert digest == "22773c1a6dac1b631778be1a0f863e22e6d3e8b597e15f24ac4e0101de5e10f3"
     subprocess.run(
         [
             sys.executable,
@@ -139,3 +150,46 @@ def test_local_report() -> None:
         timeout=30,
         capture_output=True,
     )
+
+    state = ServerState(Workspace(tmp_path), env={})
+    job = Job()
+    path = state.workspace.path("report.pdf")
+    path.write_bytes(raw)
+    registered = sources.register_source(
+        state, title="Reviewed report", type=SourceType.document, url_or_ref=str(path)
+    )
+    sid = registered.output.model_dump()["source"]["id"]
+    fetched = sources.fetch_source_data(state, job, source_id=sid).output.model_dump()
+    assert fetched["sha256"] == digest
+    assert fetched["page_count"] > 0
+    if case == "report":
+        return
+    assert fetched["page_count"] == 4
+    quote = Evidence(
+        id="ev",
+        source_id=sid,
+        supports=["name"],
+        excerpt="Since 1972, Landsat satellites have continuously",
+    )
+    wrong = quote.model_copy(
+        update={"id": "wrong", "excerpt": "Since 1872, Landsat satellites have continuously"}
+    )
+    found, missing = sources.check_excerpts(state, [quote, wrong])
+    assert found.excerpt_check == ExcerptCheck.verified
+    assert found.excerpt_page == 1
+    assert missing.excerpt_check == ExcerptCheck.not_found
+    assert missing.excerpt_page is None
+    created = records.create_dataset(
+        state,
+        job,
+        records=[{"id": "mission", "name": "Landsat", "evidence_ids": ["ev"]}],
+        evidence=[quote],
+    )
+    reopened = ServerState(Workspace(tmp_path), env={})
+    saved = reopened.datasets.load(created.output.model_dump()["dataset"]["dataset_id"])
+    # Dataset creation verifies again, recording a new verification time.
+    assert isinstance(saved, RecordSet)
+    (persisted,) = saved.evidence
+    assert persisted.last_verified is not None
+    assert persisted.model_copy(update={"last_verified": found.last_verified}) == found
+    assert sha256((reopened.sources.folder(sid) / "content.pdf").read_bytes()).hexdigest() == digest

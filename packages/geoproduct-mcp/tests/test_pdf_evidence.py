@@ -184,3 +184,22 @@ def test_pdf_file_outside_workspace(state: ServerState, job: Job, tmp_path: Path
     with pytest.raises(GeoProductError) as error:
         sources.fetch_source_data(state, job, source_id=sid)
     assert error.value.code == ErrorCode.path_not_allowed
+
+
+def test_recheck_after_valid_replacement(state: ServerState, job: Job) -> None:
+    path = state.workspace.path("report.pdf")
+    original = document()
+    path.write_bytes(original)
+    sid = register(state, path)
+    sources.fetch_source_data(state, job, source_id=sid)
+    previous = check(state, sid, "Sample Clinic")
+    assert previous.excerpt_check == ExcerptCheck.verified
+    changed = original.replace(b"Sample Clinic", b"Second Clinic")
+    assert changed != original
+    path.write_bytes(changed)
+    refreshed = sources.fetch_source_data(state, job, source_id=sid).output.model_dump()
+    assert refreshed["sha256"] == sha256(changed).hexdigest()
+    stale = sources.check_excerpts(state, [previous])[0]
+    assert stale.excerpt_check == ExcerptCheck.not_found
+    assert stale.excerpt_page is None
+    assert check(state, sid, "Second Clinic").excerpt_page == 2

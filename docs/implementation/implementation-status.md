@@ -63,7 +63,7 @@ verification. No new trial of the revised skill has established comparative lift
   Two project trials timed out. A subsequent trial reopened five whole divisions
   and ten date-filtered places. Remote latency can exceed the 60-second deadline.
 - The public OSRM demo returned a route accepted by the response parser.
-  Production graph configuration and self-hosted integration remain separate.
+  Production deployment remains separate from the local OSRM check in Task 4.
 - [Terminal preflight](../evaluations.md#terminal-preflight-and-paired-inputs)
   verified the hospital CLI export. A [paired CLI run](../evaluations.md#sample-town-terminal-comparison)
   scored 6/7 without the skill and 7/7 with it. An independently graded
@@ -516,7 +516,10 @@ conversion or continental-scale guarantees. Phase 6 remains open.
 Self-hosted OSRM and Valhalla route summaries and Valhalla time contours
 have offline HTTP contract tests. MCP tests cover confirmation and persisted
 estimate evidence. See [setup](../onboarding.md#travel-estimates).
-Live graph compatibility, snapping quality, traffic and graph rights remain
+[Self-hosted OSRM on Monaco](../live-checks.md#reproduce-the-monaco-graph-check)
+passed pipeline reload with credited estimates. A failed route followed by a
+successful retry and cache reuse is tested offline. Live Valhalla is unverified.
+Other graphs, snapping quality, traffic and graph rights remain
 operator checks. No graph hosting, matrix solver, itinerary or OSRM contours.
 
 ## Task 5 - Raster and STAC (Phase 7, partial)

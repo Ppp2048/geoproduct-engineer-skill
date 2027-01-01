@@ -91,23 +91,88 @@ def test_earth_search(tmp_path: Path) -> None:
     not os.getenv("GEOPRODUCT_ROUTING_URL") or os.getenv("GEOPRODUCT_LIVE_GRAPH") != "1",
     reason="requires an approved self-hosted routing graph",
 )
-def test_self_hosted_route() -> None:
-    from geoproduct.providers.routing import RoutingProvider
-    from geoproduct.providers.routing_settings import from_env
+def test_self_hosted_route(tmp_path: Path) -> None:
+    import json
 
+    from geoproduct.engine import RecordSet, Runner, parse_spec
+    from geoproduct.providers.routing_settings import KEYS, from_env
+    from geoproduct.schemas import Basis, RunStatus
+
+    cases = {
+        "berlin": ([13.38886, 52.51704], [13.39763, 52.529407]),
+        "monaco": ([7.4259881, 43.7389156], [7.4180114, 43.7326244]),
+    }
+    origin, destination = cases[os.getenv("GEOPRODUCT_GRAPH_CASE", "berlin")]
     config = from_env(os.environ)
-    settings = HttpSettings.from_env(os.environ, None)
-    assert settings.user_agent
-    provider = RoutingProvider(config, settings, None)
-    with closing(provider._client):
-        result = provider.query((13.38886, 52.51704), (13.39763, 52.529407), None)
-    assert not result.from_cache
-    assert len(result.items) == 1
-    route = result.items[0]
-    assert route.distance_m is not None
-    assert route.distance_m > 0
-    assert route.duration_s is not None
-    assert route.duration_s > 0
+    env = {k: os.environ[k] for k in [*KEYS, "GEOPRODUCT_USER_AGENT"]}
+    env["GEOPRODUCT_CACHE_TTL_HOURS"] = "0"
+    spec = parse_spec(
+        json.dumps(
+            {
+                "apiVersion": "geoproduct/v1",
+                "kind": "Pipeline",
+                "name": "graph-check",
+                "stages": [
+                    {
+                        "id": "start",
+                        "uses": "collect.records",
+                        "with": {
+                            "records": [
+                                {
+                                    "id": "origin",
+                                    "geometry": {"type": "Point", "coordinates": origin},
+                                }
+                            ]
+                        },
+                    },
+                    {
+                        "id": "travel",
+                        "uses": "enrich.route",
+                        "input": "start",
+                        "with": {
+                            "crs": "EPSG:4326",
+                            "engine": config["engine"],
+                            "profile": config["profile"],
+                            "data_version": config["data_version"],
+                            "destination": destination,
+                        },
+                    },
+                ],
+            }
+        )
+    )
+    ws = Workspace(tmp_path)
+    run = Runner(ws, providers=builtin_providers(ws, env)).run(spec)
+    assert run.status == RunStatus.succeeded, run.error
+    stage = tmp_path / "runs" / run.run_id / "stages/travel"
+    (usage,) = json.loads((stage / "manifest.json").read_bytes())["providers"]
+    assert usage["requests"] == 1
+    assert usage["cache_hits"] == 0
+    output = Runner(ws).output(run.run_id, "travel")
+    assert isinstance(output, RecordSet)
+    (record,) = output.records
+    attr = record.attributes["route"]
+    assert attr.basis == Basis.estimate
+    result = attr.value
+    assert isinstance(result, dict)
+    for metric in ("distance_m", "duration_s"):
+        value = result[metric]
+        assert isinstance(value, (float, int))
+        assert not isinstance(value, bool)
+        assert value > 0
+    (source,) = output.sources
+    (evidence,) = output.evidence
+    assert source.licence == config["licence"]
+    assert source.attribution == config["attribution"]
+    assert evidence.source_id == source.id
+    assert attr.evidence_ids == [evidence.id]
+    assert evidence.note is not None
+    request = json.loads(evidence.note)["request"]
+    assert request["origin"] == origin
+    assert request["destination"] == destination
+    for field in ("engine", "profile", "data_version"):
+        assert request[field] == config[field]
+    print(config["engine"], result["distance_m"], "m", result["duration_s"], "s")
 
 
 @pytest.mark.skipif(

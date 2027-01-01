@@ -172,6 +172,29 @@ def test_self_hosted_route(tmp_path: Path) -> None:
     assert request["destination"] == destination
     for field in ("engine", "profile", "data_version"):
         assert request[field] == config[field]
+    duration = result["duration_s"]
+    assert isinstance(duration, (float, int))
+    if os.getenv("GEOPRODUCT_GRAPH_REFERENCE") == "monaco-valhalla-3.9.3":
+        assert os.environ["GEOPRODUCT_GRAPH_CASE"] == "monaco"
+        assert config["engine"] == "valhalla"
+        assert config["profile"] == "auto"
+        assert config["data_version"] == (
+            "osm-c2b6fde8432e6bfbee34e2012a47ef0f4bfd7ca2b239f5e17ed88ebb41dba9ce"
+        )
+        assert result["distance_m"] == pytest.approx(1250.0, abs=0.5)
+        assert duration == pytest.approx(107.254, abs=0.001)
+    else:
+        assert not os.getenv("GEOPRODUCT_GRAPH_REFERENCE")
+    if observations := os.getenv("GEOPRODUCT_OBSERVED_TRIPS"):
+        from geoproduct.providers.travel_validation import timing_errors
+
+        samples = json.loads(observations)
+        assert isinstance(samples, list)
+        metrics = timing_errors(duration, samples)
+        print(json.dumps(metrics))
+        tolerance = float(os.environ["GEOPRODUCT_MAX_MAE_S"])
+        assert 0 <= tolerance <= 604800
+        assert metrics["mae_s"] <= tolerance
     print(config["engine"], result["distance_m"], "m", result["duration_s"], "s")
 
 
@@ -230,6 +253,13 @@ def test_local_report(tmp_path: Path) -> None:
     if case == "report":
         return
     assert fetched["page_count"] == 4
+    if model_dir := os.getenv("GEOPRODUCT_TESSDATA"):
+        from geoproduct.pdf_review import review
+
+        candidate = review(path, 1, Path(model_dir))
+        assert candidate["pdf_sha256"] == digest
+        assert candidate["status"] == "needs_review"
+        assert "Since 1972" in candidate["ocr"]["text"]
     quote = Evidence(
         id="ev",
         source_id=sid,

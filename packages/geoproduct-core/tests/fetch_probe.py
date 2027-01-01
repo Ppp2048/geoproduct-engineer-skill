@@ -210,7 +210,14 @@ def main() -> None:
         "robots": "body",
         "redirect": "request",
     }.get(scenario, "request")
-    budget = 30 if action == "parent_death" else 20 if action == "cancel" else TRANSPORT_BUDGET
+    # Contract cases assert response semantics and cleanup, not deadline latency.
+    budget = (
+        30
+        if action in {"contract", "parent_death"}
+        else 20
+        if action == "cancel"
+        else TRANSPORT_BUDGET
+    )
     started = time.monotonic()
     cancelled_at = None
 

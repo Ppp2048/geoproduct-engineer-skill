@@ -24,7 +24,7 @@ requests require an identifying `GEOPRODUCT_USER_AGENT`. All switches use
 | GEOPRODUCT_LIVE_OSRM | Public Berlin demo coordinates, one small response, allow 30 s | Response parser only, no graph approval |
 | GEOPRODUCT_LIVE_GRAPH | Approved self-hosted engine covering Berlin or Monaco, allow 30 s per attempt, 2 MB response cap | Graph configuration accepted, positive distance and duration, uncached |
 | GEOPRODUCT_USGS_LIVE | One public feed up to 1 MB, allow a minute | Acquisition and validated reopen |
-| GEOPRODUCT_LIVE_PDF_DIR | Absolute local directory containing reviewed report.pdf, 8 MiB maximum, 30 s extraction subprocess | Extraction and MCP fetch digest. The pinned case below also checks evidence reload. No OCR, upload or semantic grading |
+| GEOPRODUCT_LIVE_PDF_DIR | Absolute local directory containing reviewed report.pdf, 8 MiB maximum, 30 s extraction subprocess | Extraction and MCP fetch digest. The pinned case below also checks evidence reload. Optional OCR below, no upload or semantic grading |
 
 ## Reproduce the Monaco graph check
 
@@ -78,3 +78,61 @@ with an altered year, then reopens the dataset and checks page, source link,
 verification and cached PDF digest. Leaving the case unset checks extraction
 and MCP fetch only for other reviewed reports. Temporary workspaces can
 retain copies. Use non-sensitive reports and remove test data after review.
+
+## Reproduce the Valhalla comparison
+
+Use the same Monaco extract, coordinates, attribution and version digest as
+above. In a private directory with pyvalhalla 3.9.3 on Linux, build a local
+graph using its default costing model and two workers.
+
+```sh
+mkdir tiles
+valhalla_build_config --mjolnir-tile-dir "$PWD/tiles" --mjolnir-tile-extract "$PWD/tiles.tar" > config.json
+sed -i 's|tcp://\*:8002|tcp://127.0.0.1:18472|' config.json
+grep listen config.json
+valhalla_build_tiles -c config.json -j 2 monaco.osm.pbf
+valhalla_service --inproc-sockets config.json 2
+```
+
+Verify loopback binding before launch. Use the same graph test command with
+URL `http://127.0.0.1:18472`, engine `valhalla`, profile `auto` and
+`GEOPRODUCT_GRAPH_REFERENCE=monaco-valhalla-3.9.3`. Stop the server after
+testing. The local WSL service returned 1.25 km and 107.254 s. The Windows
+pipeline reopened 1250 m and 107.254 s. The reference checks agreement
+within half a metre and one millisecond for this build. Leave the reference
+unset for other graphs. A different engine's prediction cannot substitute
+for an observed journey.
+
+For an accuracy check, supply `GEOPRODUCT_OBSERVED_TRIPS` as a JSON array
+of 1 to 10,000 positive elapsed times in seconds (at most one week each).
+Set `GEOPRODUCT_MAX_MAE_S` to the acceptable mean absolute error in seconds
+before testing. Use measured journeys matched to the endpoints, direction,
+mode, route and traffic conditions. Retain the review and measurement dates
+privately. The operator must check comparability. The test reports count,
+estimate, signed mean bias (positive means too long), mean absolute error
+and worst absolute error. No matched observations were available here.
+
+## Local PDF review
+
+Install only when needed. Run these commands from the repository root.
+
+```sh
+uv run --locked --all-packages --extra pdf-review python -m geoproduct.pdf_review report.pdf --page 1
+uv run --locked --all-packages --extra pdf-review python -m geoproduct.pdf_review scan.pdf --page 1 --tessdata ./reviewed-models
+```
+
+The second form enables English OCR. Supply an operator-reviewed local
+`eng.traineddata`. The [tessdata_fast revision used here](https://github.com/tesseract-ocr/tessdata_fast/tree/88169441a5a6de8aa40939d709b3db1ab4270774)
+has English model SHA-256
+`7d4322bd2a7749724879683fc3912cb542f19906c83bcc1a52132556427170b2`.
+No model is downloaded by the command. Set `GEOPRODUCT_TESSDATA` to that
+directory to exercise the image-only fixture and the optional USGS OCR
+assertion with all extras. Tesseract 5.5.4 read "Since 1972" from the rendered
+first page. Check all text visually before using it.
+
+Inspect JSON on stdout privately. Confirm cells against the rendered page
+using the top-left bounding box in points. The reader expects vector
+lines with selectable text. Scanned tables, decorative boxes, merged cells
+and borderless layouts require manual review. Empty output cannot establish
+that a report contains no tables. Keep model files and reports out of Git.
+Use trusted local files only. See [parser limits](architecture.md#local-page-review).

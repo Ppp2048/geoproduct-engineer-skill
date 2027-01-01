@@ -756,3 +756,21 @@ an in-memory protocol. Popup evidence comes from original rows. The optional
 rotating wireframe uses the original XYZ paths, including distinct rings.
 Its independently scaled vertical axis is useful for inspection only. The
 ordinary HTML path still uses GeoJSON and needs no tiles extra.
+
+## Local page review
+
+The optional pdf-review extra serves a separate operator CLI. It takes one
+local PDF up to 8 MiB, reads the bytes once and starts a disposable parser
+with a 45-second subprocess timeout. File access, process launch and native
+memory allocation have no hard bound. This is not a security sandbox.
+Use trusted files and a trusted English Tesseract model only.
+
+The pdf-review/v1 result records the source digest, one-based page (1-500),
+pdfplumber version, vector grid bounds and candidate rows. Review stops on
+incomplete detected cells, more than 20 tables, 500 rows per table, 32 columns,
+2,000 edges or 100,000 text characters. Optional PDFium rendering at 216 dpi
+is limited to 12 million pixels. Tesseract reports text, model digest, engine
+and mean confidence. Confidence is not a calibrated correctness probability.
+JSON output is capped at one million characters. Only needs_review output
+is accepted. The CLI does not update MCP sources or promote OCR to verified
+evidence. Existing fetch and page matching retain their original semantics.

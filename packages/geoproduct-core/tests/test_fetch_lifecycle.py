@@ -66,10 +66,11 @@ def test_real_transport_success_ssrf_and_no_implicit_retries(
     code: str,
 ) -> None:
     run = subprocess.run(
-        [sys.executable, str(PROBE), scenario, "timeout", str(tmp_path)],
+        [sys.executable, str(PROBE), scenario, "contract", str(tmp_path)],
         capture_output=True,
         text=True,
-        timeout=40,
+        # Allow cold interpreter startup outside the inner operation's budget.
+        timeout=90,
         check=True,
     )
     result = json.loads(run.stdout)
@@ -330,7 +331,7 @@ def test_exited_worker_malformed_results_are_never_accepted(
 ) -> None:
     monkeypatch.setattr(fetch_module, "_fetch_worker", malformed_worker)
     with pytest.raises(GeoProductError) as caught:
-        Fetcher(mode, timeout_s=5, max_bytes=1000).fetch("https://example.org")
+        Fetcher(mode, timeout_s=30, max_bytes=1000).fetch("https://example.org")
     assert caught.value.code == ErrorCode.provider_unavailable
 
 

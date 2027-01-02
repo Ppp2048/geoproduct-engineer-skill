@@ -1,4 +1,4 @@
-"""Evaluate an operator-reviewed NYC DOT link snapshot against local Valhalla."""
+"""Evaluate an operator-reviewed NYC or Chicago traffic snapshot against local Valhalla."""
 
 import argparse
 import hashlib
@@ -72,6 +72,34 @@ def calibrate(rows: list[dict[str, str]], provider: RoutingProvider, split: date
         if seconds > 86400 or speed > 150:
             raise ValueError("Out-of-scope traffic measurement.")
         candidates.append((stamp, speed, seconds))
+    return _evaluate_link(
+        provider,
+        split,
+        path,
+        candidates,
+        seen,
+        excluded,
+        {
+            "schema": "nyc-link-calibration/v1",
+            "source": SOURCE,
+            "link_id": first["link_id"],
+            "link_name": first["link_name"],
+            "units_assumed": ["mph", "seconds"],
+        },
+    )
+
+
+def _evaluate_link(
+    provider: RoutingProvider,
+    split: date,
+    path: list[tuple[float, float]],
+    candidates: list[tuple[datetime, float, float]],
+    seen: set[datetime],
+    excluded: dict[str, int],
+    metadata: dict[str, Any],
+    *,
+    minimum: int = 6,
+) -> dict[str, Any]:
     if not candidates:
         raise ValueError("No usable measurements.")
     response, route = provider.route_with_path(path[0], path[-1])
@@ -92,7 +120,7 @@ def calibrate(rows: list[dict[str, str]], provider: RoutingProvider, split: date
             later.append((stamp, seconds))
     grouped: dict[tuple[bool, int], list[float]] = defaultdict(list)
     for (day, hour), values in daily.items():
-        if len(values) >= 6:
+        if len(values) >= minimum:
             grouped[day.weekday() >= 5, hour].append(median(values))
     factors = {k: median(v) / baseline for k, v in grouped.items() if len(v) >= 2}
     if not factors or not later:
@@ -108,15 +136,11 @@ def calibrate(rows: list[dict[str, str]], provider: RoutingProvider, split: date
     if fallback == len(later):
         raise ValueError("No matched time buckets.")
     return {
-        "schema": "nyc-link-calibration/v1",
-        "source": SOURCE,
-        "link_id": first["link_id"],
-        "link_name": first["link_name"],
-        "units_assumed": ["mph", "seconds"],
+        **metadata,
         "start": min(seen).isoformat(),
         "end": max(seen).isoformat(),
         "split": split.isoformat(),
-        "input_rows": len(rows),
+        "input_rows": len(seen),
         "excluded": excluded,
         "training_rows": sum(map(len, daily.values())),
         "holdout_rows": len(later),
@@ -141,12 +165,92 @@ def calibrate(rows: list[dict[str, str]], provider: RoutingProvider, split: date
     }
 
 
+def chicago(rows: list[dict[str, str]], provider: RoutingProvider, split: date) -> dict[str, Any]:
+    """Compare Chicago arterial speed estimates, never presented as timed trips."""
+    if not 1 <= len(rows) <= MAX_ROWS:
+        raise ValueError("Invalid row count.")
+    first = rows[0]
+    keys = (
+        "segment_id",
+        "street",
+        "direction",
+        "from_street",
+        "to_street",
+        "length",
+        "start_latitude",
+        "start_longitude",
+        "end_latitude",
+        "end_longitude",
+    )
+    if (
+        not first["segment_id"].isascii()
+        or not first["segment_id"].isdigit()
+        or not all(first[k].strip() for k in keys)
+    ):
+        raise ValueError("Invalid segment.")
+    path = []
+    for end in ("start", "end"):
+        point = (float(first[end + "_longitude"]), float(first[end + "_latitude"]))
+        validate_position(point)
+        if not (-88 < point[0] < -87.5 and 41.6 < point[1] < 42.1):
+            raise ValueError("Expected Chicago endpoints.")
+        path.append(point)
+    dx, dy = path[1][0] - path[0][0], path[1][1] - path[0][1]
+    if {"NB": dy, "SB": -dy, "EB": dx, "WB": -dx}.get(first["direction"], 0) <= 0:
+        raise ValueError("Direction mismatch.")
+    miles = float(first["length"])
+    if not 0 < miles <= 10:
+        raise ValueError("Invalid segment length.")
+    seen: set[datetime] = set()
+    excluded = {"missing_speed": 0, "zero_speed": 0, "distance_mismatch": 0}
+    candidates = []
+    for row in rows:
+        if any(row[k] != first[k] for k in keys):
+            raise ValueError("Multiple segment identities or geometries.")
+        stamp = datetime.strptime(row["time"], "%Y-%m-%dT%H:%M:%S.%f")
+        if stamp in seen:
+            raise ValueError("Duplicate observation timestamp.")
+        seen.add(stamp)
+        mph = float(row["speed"])
+        if mph == -1:
+            excluded["missing_speed"] += 1
+            continue
+        if mph == 0:
+            excluded["zero_speed"] += 1
+            continue
+        if not 0 < mph <= 150 or miles * 3600 / mph > 86400:
+            raise ValueError("Invalid segment speed.")
+        candidates.append((stamp, mph, miles * 3600 / mph))
+    return _evaluate_link(
+        provider,
+        split,
+        path,
+        candidates,
+        seen,
+        excluded,
+        {
+            "schema": "chicago-link-calibration/v1",
+            "source": "Chicago Traffic Tracker 4g9f-3jbs",
+            "link_id": first["segment_id"],
+            "link_name": " ".join(first[k] for k in keys[1:5]),
+            "length_miles": miles,
+            "target": "seconds derived from estimated mph",
+            "path_reference": "straight segment between reported endpoints",
+            "minimum_readings_per_hour": 3,
+        },
+        minimum=3,
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("snapshot", type=Path)
     parser.add_argument("--split", type=date.fromisoformat, required=True)
-    parser.add_argument("--assume-mph-seconds", action="store_true", required=True)
+    parser.add_argument("--city", choices=("nyc", "chicago"), default="nyc")
+    parser.add_argument("--assume-mph-seconds", action="store_true")
     args = parser.parse_args()
+    if (args.city == "nyc") != args.assume_mph_seconds:
+        parser.error("--assume-mph-seconds is required for NYC only.")
     config = from_env(os.environ)
     if (
         urlsplit(config["url"]).hostname not in {"127.0.0.1", "::1"}
@@ -167,8 +271,8 @@ def main() -> None:
         if not isinstance(rows, list) or not all(
             isinstance(row, dict) and all(isinstance(v, str) for v in row.values()) for row in rows
         ):
-            raise ValueError("Expected NYC DOT text fields.")
-        report = calibrate(rows, provider, args.split)
+            raise ValueError("Expected text fields from the selected source.")
+        report = (chicago if args.city == "chicago" else calibrate)(rows, provider, args.split)
     except (ValueError, KeyError, RecursionError) as exc:
         parser.error(f"Check snapshot and calibration settings ({type(exc).__name__}).")
     finally:

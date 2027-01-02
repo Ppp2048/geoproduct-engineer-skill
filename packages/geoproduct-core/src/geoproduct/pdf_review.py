@@ -193,6 +193,8 @@ def review(
     through: int | None = None,
     scan_grid: bool = False,
     allow_headerless: bool = False,
+    restore_scan: bool = False,
+    verify_warn: bool = False,
 ) -> dict[str, Any]:
     """Use a disposable parser process. Only pass trusted local inputs."""
     if (
@@ -202,6 +204,10 @@ def review(
     ):
         raise ValueError("Invalid grid bounds.")
     multi = through is not None or scan_grid
+    if restore_scan and not scan_grid:
+        raise ValueError("--restore-scan requires --scan-grid.")
+    if verify_warn and (through is None or scan_grid):
+        raise ValueError("--verify-warn requires a digital page range.")
     if scan_grid and tessdata is None:
         raise ValueError("Scanned grids require --tessdata.")
     if allow_headerless and through is None:
@@ -223,7 +229,7 @@ def review(
                 str(page),
                 str(tessdata.resolve(strict=True)) if tessdata else "",
                 json.dumps([table_box, columns, rows_at], allow_nan=False),
-                json.dumps([through, scan_grid, allow_headerless]),
+                json.dumps([through, scan_grid, allow_headerless, restore_scan, verify_warn]),
             ],
             input=raw,
             stdout=subprocess.PIPE,
@@ -252,11 +258,19 @@ def _worker() -> None:
         raw = sys.stdin.buffer.read(MAX_BYTES + 1)
         page = int(sys.argv[1])
         model = Path(sys.argv[2]) if sys.argv[2] else None
-        through, scan, headerless = json.loads(sys.argv[4])
+        through, scan, headerless, restore, verify_warn = json.loads(sys.argv[4])
         if through is not None or scan:
             from geoproduct.pdf_tables import reconstruct
 
-            report = reconstruct(raw, page, page if through is None else through, model, headerless)
+            report = reconstruct(
+                raw,
+                page,
+                page if through is None else through,
+                model,
+                headerless,
+                restore,
+                verify_warn,
+            )
         else:
             report = _review(raw, page, model, *json.loads(sys.argv[3]))
     except ImportError:
@@ -289,6 +303,14 @@ def main() -> None:
         action="store_true",
         help="Consider page-edge continuations without headers",
     )
+    parser.add_argument(
+        "--restore-scan", action="store_true", help="Normalize contrast and correct small rotations"
+    )
+    parser.add_argument(
+        "--verify-warn",
+        action="store_true",
+        help="Compare California WARN notice and employee counts",
+    )
     args = parser.parse_args()
     try:
         print(
@@ -303,6 +325,8 @@ def main() -> None:
                     through=args.through,
                     scan_grid=args.scan_grid,
                     allow_headerless=args.allow_headerless,
+                    restore_scan=args.restore_scan,
+                    verify_warn=args.verify_warn,
                 ),
                 allow_nan=False,
             )

@@ -190,6 +190,9 @@ def review(
     table_box: list[float] | None = None,
     columns: list[float] | None = None,
     rows_at: list[float] | None = None,
+    through: int | None = None,
+    scan_grid: bool = False,
+    allow_headerless: bool = False,
 ) -> dict[str, Any]:
     """Use a disposable parser process. Only pass trusted local inputs."""
     if (
@@ -198,6 +201,13 @@ def review(
         or len(rows_at or []) > 499
     ):
         raise ValueError("Invalid grid bounds.")
+    multi = through is not None or scan_grid
+    if scan_grid and tessdata is None:
+        raise ValueError("Scanned grids require --tessdata.")
+    if allow_headerless and through is None:
+        raise ValueError("Headerless continuation requires --through.")
+    if multi and (table_box is not None or columns or rows_at or (tessdata and not scan_grid)):
+        raise ValueError("Use automatic grids without manual guides and --scan-grid for OCR.")
     if path.is_symlink() or not path.is_file():
         raise ValueError("Expected a regular PDF file.")
     with path.open("rb") as stream:
@@ -213,6 +223,7 @@ def review(
                 str(page),
                 str(tessdata.resolve(strict=True)) if tessdata else "",
                 json.dumps([table_box, columns, rows_at], allow_nan=False),
+                json.dumps([through, scan_grid, allow_headerless]),
             ],
             input=raw,
             stdout=subprocess.PIPE,
@@ -226,7 +237,8 @@ def review(
     data = json.loads(child.stdout)
     if (
         not isinstance(data, dict)
-        or data.get("schema") != "pdf-review/v1"
+        or data.get("schema") != ("pdf-tables/v1" if multi else "pdf-review/v1")
+        or (multi and data.get("through") != (page if through is None else through))
         or data.get("page") != page
         or data.get("pdf_sha256") != hashlib.sha256(raw).hexdigest()
         or data.get("status") != "needs_review"
@@ -237,12 +249,16 @@ def review(
 
 def _worker() -> None:
     try:
-        report = _review(
-            sys.stdin.buffer.read(MAX_BYTES + 1),
-            int(sys.argv[1]),
-            Path(sys.argv[2]) if sys.argv[2] else None,
-            *json.loads(sys.argv[3]),
-        )
+        raw = sys.stdin.buffer.read(MAX_BYTES + 1)
+        page = int(sys.argv[1])
+        model = Path(sys.argv[2]) if sys.argv[2] else None
+        through, scan, headerless = json.loads(sys.argv[4])
+        if through is not None or scan:
+            from geoproduct.pdf_tables import reconstruct
+
+            report = reconstruct(raw, page, page if through is None else through, model, headerless)
+        else:
+            report = _review(raw, page, model, *json.loads(sys.argv[3]))
     except ImportError:
         sys.exit("Install the pdf-review extra.")
     except Exception:
@@ -262,6 +278,17 @@ def main() -> None:
     )
     parser.add_argument("--columns", nargs="+", type=float, help="Interior x boundaries in points")
     parser.add_argument("--rows", nargs="+", type=float, help="Interior y boundaries in points")
+    parser.add_argument(
+        "--through", type=int, help="Join aligned tables through this page (inclusive)"
+    )
+    parser.add_argument(
+        "--scan-grid", action="store_true", help="Reconstruct a ruled scan using English OCR"
+    )
+    parser.add_argument(
+        "--allow-headerless",
+        action="store_true",
+        help="Consider page-edge continuations without headers",
+    )
     args = parser.parse_args()
     try:
         print(
@@ -273,6 +300,9 @@ def main() -> None:
                     table_box=args.table_box,
                     columns=args.columns,
                     rows_at=args.rows,
+                    through=args.through,
+                    scan_grid=args.scan_grid,
+                    allow_headerless=args.allow_headerless,
                 ),
                 allow_nan=False,
             )

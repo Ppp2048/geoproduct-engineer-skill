@@ -198,5 +198,88 @@ For borderless text, supply all interior boundaries on each unruled axis.
 For example, the synthetic two-by-two fixture uses
 `--table-box 30 50 270 170 --columns 150 --rows 110`. Guides replace line
 detection on that axis. A misplaced guide in whitespace can still misgroup
-cells. Review all results. Neither scanned-table reconstruction nor automatic
-cross-page joins are supported.
+cells. Review all results. For scanned grids and page joins see the separate
+[table reconstruction workflow](#reconstruct-table-pages).
+
+## Evaluate NYC traffic calibration
+
+This optional evaluation compares a single directed link with a self-hosted
+Valhalla auto graph. It never changes routing defaults. Download a reviewed
+[City of New York Department of Transportation traffic speeds](https://data.cityofnewyork.us/d/i4gi-tjb9)
+JSON snapshot separately. Check the agency metadata and terms. The example
+uses the following query at `https://data.cityofnewyork.us/resource/i4gi-tjb9.json`
+with URL-encoded parameters.
+
+```text
+$select=link_id,link_name,data_as_of,status,travel_time,speed,link_points
+$where=link_id='4616364' AND data_as_of >= '2026-12-01T00:00:00' AND data_as_of < '2026-12-18T00:00:00'
+$limit=6000
+$order=data_as_of
+```
+
+Save the response as `link.json` outside Git. Use text fields as returned.
+The run used SHA-256 `4e5caa61f12b3ff982b0c4661f4a17092969254bcbe3b499849b0dc87b490855`.
+Follow the Valhalla setup above using the
+[BBBike New York extract](https://download.bbbike.org/osm/bbbike/NewYork/),
+credit [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+via BBBike, ODbL 1.0. The December 2026 graph used pyvalhalla 3.9.3 on
+WSL and PBF SHA-256 `b127711d1c16caea1e21a6ac49c5a5ec6d2e96cab2ca401db3f1806282c89faa`.
+Set the approved loopback URL, user agent, auto profile, Valhalla engine,
+licence, attribution and `osm-` plus the actual digest for DATA_VERSION.
+
+The field dictionary describes interval averages without explicit units.
+Only run after reviewing the assumption of mph and seconds. Times use
+the source clock as recorded. A speed-times-duration distance within 15%
+of routed length is a consistency check, not independent unit verification.
+
+```sh
+uv run --locked python -m geoproduct.providers.nyc_calibration link.json --split 2026-12-11 --assume-mph-seconds
+```
+
+| Westbound Long Island Expressway, 108th to 84th Street | Result |
+|---|---:|
+| Routed length and discrete Frechet distance | 2,363 m and 10.05 m |
+| Downloaded readings, December 1 through 17 | 4,887 |
+| Excluded nonzero status / distance mismatch | 80 / 1 |
+| December 1–10 training / December 11–17 holdout | 2,864 / 1,942 |
+| Weekday and weekend hour buckets / fallback readings | 48 / 0 |
+| Unadjusted / calibrated mean absolute error | 129.42 s / 47.72 s |
+| Unadjusted / calibrated mean signed error | -129.41 s / -15.49 s |
+
+The baseline was 106.396 seconds. Two runs agreed. The adjusted prediction
+is the bucket median of daily medians expressed as a factor of this fixed
+baseline. It is a seasonal baseline for this link. It does not predict
+incidents or measure individual journeys. Interval observations are correlated.
+The graph postdates the sample and the units remain an assumption. Holdout
+performance must be rechecked for any new site, graph or time period.
+
+## Reconstruct table pages
+
+Use the same private scratch area and reviewed files as for local PDF review.
+For a document with one table and repeated headers, choose the first and
+last pages. For scans, add the model directory and scan option.
+
+```sh
+uv run --locked --all-packages --extra pdf-review python -m geoproduct.pdf_review report.pdf --page 1 --through 4
+uv run --locked --all-packages --extra pdf-review python -m geoproduct.pdf_review scan.pdf --page 1 --through 2 --scan-grid --tessdata ./reviewed-models
+```
+
+Inspect `tables[].row_sources` in order. Look up each cell in
+`blocks[block].rows[row]`. Block and row start at zero, page at one.
+Single-block tables include every row. Joined groups assume a header on
+their first block. Exact repeated headers remain in the original blocks.
+Potential repeat rows are marked by zero-based index in the joined list.
+Check page edges, cross-page titles and headers before using any numbers.
+
+An optional real document check used the California Employment Development
+Department [WARN report mirrored in pdfplumber fixtures](https://github.com/jsvine/pdfplumber/blob/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/WARN-Report-for-7-1-2015-to-03-25-2016.pdf)
+(SHA-256 `f52f80bd057313c8abec2e854c65c4d96658e72744c836e81d3048d8a5861046`).
+Use `--page 1 --through 16 --allow-headerless` only after verifying that
+the report continues without column headings. The 17 blocks formed two
+groups. The detail list contained 633 rows with seven repeat candidates,
+while the summary showed 632 notices. The cause remains unresolved.
+No records were removed. Page 15 also starts a separate nine-column summary
+with ten data rows including its total. A rasterized crop of the final
+eight rows preserved the grid but misread a 7 as v. The numeric-column
+heuristic flagged this and also flagged a legitimate Total label.
+Review the original whenever a value matters.

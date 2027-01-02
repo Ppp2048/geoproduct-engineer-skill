@@ -800,3 +800,40 @@ anchor cells, broken text decoding with replacement characters and guides
 cutting visible glyph boxes cause rejection. Check clipped text and headers
 visually. The default strict mode still rejects merged cells. Results remain
 subject to human review and never promote extracted values to evidence.
+
+## Traffic evaluation boundary
+
+The NYC calibration CLI accepts one reviewed local snapshot up to 8 MB
+and 10,000 records. A mixed link, duplicate timestamp, unknown status or
+malformed path fails before routing. The operator's loopback Valhalla
+provider must return an uncached route within 50 m discrete Frechet distance.
+Only status zero enters this evaluation. Nonpositive measurements and
+inconsistent inferred lengths are counted separately. Status is an artifact
+in the DOT metadata. Filtering it is a conservative selection policy.
+
+Training precedes the explicit date split. Each hour needs six readings
+per day and two eligible days per weekday or weekend group. Unrepresented
+holdout hours use the original baseline and count as fallbacks. Output
+records the source digest, graph declaration, factors and held-out errors.
+No calibrated values enter normal pipeline outputs.
+See [the field run](live-checks.md#evaluate-nyc-traffic-calibration).
+
+## Multi-page table boundary
+
+The existing 45-second parser worker handles up to 20 consecutive pages
+within one 8 MiB file. The new pdf-tables/v1 review format stores all source
+blocks and indexes joined rows. Original single-page output remains unchanged
+unless a new mode is selected. Digital tables can stack vertically. A new
+table on the same page starts a separate group. Column edges must align
+within two points across pages. Headerless continuation also requires a
+table reaching the last and first 12% of adjacent pages and matching
+digit/text patterns. These checks cannot establish semantic identity.
+
+Scans use one upright closed grid per page at 216 dpi, up to 12 million
+pixels and 256 cells per page. Rules need long continuous dark runs and
+at least 98% coverage between adjoining intersections. Each cell receives
+independent English OCR with its confidence and source edges. Empty cells
+and ambiguous grids fail. Partial or missed grids, skew, merged cells and
+split rows require manual inspection. A missed boundary may join cells.
+Output stays under the existing JSON budget and requires human review.
+See [examples and discrepancies](live-checks.md#reconstruct-table-pages).

@@ -195,6 +195,68 @@ def infer(report: dict[str, Any]) -> dict[str, Any]:
     )
 
 
+def infer_structure(report: dict[str, Any]) -> dict[str, Any]:
+    """Find one repeated-key detail and unique-key summary, independent of wording."""
+
+    def numeric(text: str) -> bool:
+        try:
+            number(text)
+        except ValueError:
+            return False
+        return True
+
+    profiles = []
+    for index, table in enumerate(report["tables"]):
+        refs = table["row_sources"]
+        if table["header"] is None:
+            refs = refs[1:]
+        rows = [report["blocks"][r["block"]]["rows"][r["row"]] for r in refs]
+        if len(rows) < 2 or len(rows[0]) < 2 or any(len(r) != len(rows[0]) for r in rows):
+            continue
+        measures = []
+        labels = []
+        for col, values in enumerate(zip(*rows, strict=True)):
+            cells = [v.strip() for v in values]
+            is_number = [numeric(v) for v in cells]
+            if all(is_number):
+                measures.append(col)
+            elif not any(is_number) and all(cells):
+                labels.append((col, cells))
+        if len(measures) == 1:
+            for label, keys in labels:
+                profiles.append((index, label, keys, measures[0]))
+                if len(profiles) > 128:
+                    raise ValueError("Too many possible keys")
+    candidates = []
+    for d, key, detail, value in profiles:
+        groups = set(detail)
+        if len(groups) < 2 or len(groups) == len(detail):
+            continue
+        for s, label, summary, total in profiles:
+            if d == s or len(summary) != len(set(summary)):
+                continue
+            grand = [k for k in summary if k.casefold() in {"total", "grand total"}]
+            if len(grand) > 1:
+                continue
+            shared = groups.intersection(summary)
+            if len(shared) >= 2 and len(shared) * 2 >= max(len(groups), len(summary) - len(grand)):
+                candidates.append(
+                    dict(
+                        detail=d,
+                        summary=s,
+                        key=key,
+                        label=label,
+                        value=value,
+                        total=total,
+                        grand=grand[0] if grand else None,
+                        count=None,
+                    )
+                )
+    if len(candidates) != 1:
+        raise ValueError("Expected one unambiguous repeated-key and unique-key pair")
+    return candidates[0]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdf", type=Path)
@@ -203,16 +265,21 @@ def main() -> None:
     parser.add_argument("--allow-headerless", action="store_true")
     parser.add_argument("--tessdata", type=Path)
     parser.add_argument("--restore-scan", action="store_true")
-    parser.add_argument("--auto", action="store_true", help="Infer column roles from table headers")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument(
+        "--structure", action="store_true", help="Infer roles from repeated keys and column types"
+    )
+    modes.add_argument("--auto", action="store_true", help="Infer column roles from table headers")
     for field in ("detail", "summary", "value", "label", "total", "key", "count"):
         parser.add_argument("--" + field, type=int)
     parser.add_argument("--grand")
     args = parser.parse_args()
     fields = ("detail", "summary", "value", "label", "total", "key", "count", "grand")
     selection = {field: getattr(args, field) for field in fields}
-    if args.auto and any(x is not None for x in selection.values()):
-        parser.error("Use --auto without manual selectors")
-    if not args.auto and any(selection[k] is None for k in fields[:5]):
+    automatic = args.auto or args.structure
+    if automatic and any(x is not None for x in selection.values()):
+        parser.error("Use automatic inference without manual selectors")
+    if not automatic and any(selection[k] is None for k in fields[:5]):
         parser.error("Specify detail, summary, value, label and total or use --auto")
     try:
         report = review(
@@ -226,8 +293,12 @@ def main() -> None:
         )
         if args.auto:
             selection = infer(report)
+        elif args.structure:
+            selection = infer_structure(report)
         result = reconcile(report, **selection)
-        result["inferred"] = args.auto
+        result["inferred"] = automatic
+        if args.structure:
+            result["inference"] = "key-cardinality/v1"
         print(json.dumps(result))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

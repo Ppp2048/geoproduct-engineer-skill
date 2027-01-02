@@ -443,7 +443,8 @@ points and exclusion polygons go to the local graph. The default square
 extends 0.0005 degrees on each side of a reported point. Set
 `--half-degrees` between 0.0001 and 0.002. These angular buffers cannot
 identify the affected carriageway. A baseline intersection triggers at
-most one second route, with at most eight exclusions. Endpoint conflicts
+most two alternative requests with at most eight exclusions each. A second
+attempt is allowed only for newly intersected reports within that budget. Endpoint conflicts
 or too many intersections return unsupported_exclusions. An alternative
 crossing any sampled box returns unresolved. A detour_candidate still
 requires review. The application does not estimate incident delays.
@@ -492,3 +493,51 @@ zero-based selection before relying on differences. With no matching
 group key only the grand row is checked. Ambiguous roles require the
 manual selectors above. The WARN check reproduced the raw +1 and +61
 differences without selecting columns. It did not infer cancellation rules.
+
+## Austin graph and live reports
+
+Use the [local Valhalla build](#reproduce-the-valhalla-comparison) with
+[BBBike Austin](https://download.bbbike.org/osm/bbbike/Austin/Austin.osm.pbf)
+instead of Monaco. Credit [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+via BBBike, ODbL 1.0. The 26 December 2026 extract had SHA-256
+`3472f9b69cc657fa094608020abbaa99c1769a430dd582768b1884cbe590bb67`.
+Use your own digest in the graph version. The URL changes over time.
+
+The example above ran on 2 January 2027 at 08:28 UTC with a local Austin
+graph and a live snapshot of 500 reports. The route was 5,972 m with zero
+active reports in scope. This exercised the no-intersection path. Separately,
+a simulation around an archived location (-97.739242, 30.269106) changed
+781 m to 1,224 m between longitudes -97.742242 and -97.736242 at the same
+latitude, with a 0.001 degree half-width. Archived records remain excluded
+from live use. Neither test measures travel time accuracy.
+
+## Review badly degraded numeric fields
+
+When the source schema independently establishes a fixed digit count,
+use `--damaged-digits 5` instead of `--compare` in the line command.
+Six readings combine local thresholds of 8, 16 and 24 with optional gap
+closure. The JSON preserves all readings. A suggestion requires at least
+three readings with the requested number of ASCII digits and no conflict
+among readings of that format. Leading zeros are significant. Nothing
+replaces letters with digits or promotes a suggestion to verified evidence.
+
+On the same 44-writer experiment above, 15 damaged strings were correct,
+two were wrong and 27 withheld. On clean input the counts were 19, six
+and 19 respectively. The field width is extra information and the trials
+share a model. Always inspect the source. This test does not measure
+recovery of lost paper, arbitrary text or unseen real scans.
+
+## Interpret unfamiliar grids
+
+Use `--structure` instead of `--auto` for unfamiliar column names.
+The first row must be a header. Only tables with one decimal measure
+qualify. One text field must repeat in detail rows and be unique in the
+summary. At least two labels and half the larger set must overlap.
+Only one candidate pair is allowed. English Total or Grand Total rows
+are optional. The check does not infer currencies, units or legal meaning.
+
+Stacked grids can recur across consecutive pages with reordered blocks
+if each page has the same distinct header rows and matching column geometry
+per grid. In a two-page generated PDF with reversed summary columns, the
+checker traced detail values of 39 against a printed 72 and retained both
+page references. Check all selected columns before interpreting the result.

@@ -186,6 +186,24 @@ def _join(pages: list[dict[str, Any]], headerless: bool) -> list[dict[str, int]]
     return sources
 
 
+def _repeated_layout(pages: list[dict[str, Any]]) -> list[list[dict[str, Any]]] | None:
+    """Track stacked grids only if each page repeats the same distinct headers."""
+    sheets = [list(blocks) for _, blocks in itertools.groupby(pages, key=lambda b: b["page"])]
+    if len(sheets) < 2 or len(sheets[0]) < 2 or any(len(s) != len(sheets[0]) for s in sheets):
+        return None
+    headers = [tuple(block["rows"][0]) for block in sheets[0]]
+    if len(set(headers)) != len(headers):
+        return None
+    tracks: list[list[dict[str, Any]]] = [[] for _ in headers]
+    for sheet in sheets:
+        mapping = {tuple(block["rows"][0]): block for block in sheet}
+        if set(mapping) != set(headers):
+            return None
+        for track, header in zip(tracks, headers, strict=True):
+            track.append(mapping[header])
+    return tracks
+
+
 def reconstruct(
     raw: bytes,
     first: int,
@@ -276,6 +294,9 @@ def reconstruct(
         if not groups or groups[-1][-1]["page"] == block["page"]:
             groups.append([])
         groups[-1].append(block)
+    tracks = _repeated_layout(pages)
+    if tracks is not None:
+        groups = tracks
     if any(
         len(group) > 1 and any(a["page"] + 1 != b["page"] for a, b in itertools.pairwise(group))
         for group in groups

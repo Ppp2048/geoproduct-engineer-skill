@@ -67,6 +67,10 @@ def detour(
     ):
         return dict(report, status="unsupported_exclusions")
     candidate, remaining = request(hits)
+    # One additional attempt if the alternative meets previously off-route reports.
+    if remaining and not set(remaining).intersection(hits) and len(hits) + len(remaining) <= 8:
+        report["additional_indexes"] = remaining
+        candidate, remaining = request(hits + remaining)
     if remaining:
         return dict(report, status="unresolved", remaining_indexes=remaining)
     return dict(report, status="detour_candidate", candidate=candidate)

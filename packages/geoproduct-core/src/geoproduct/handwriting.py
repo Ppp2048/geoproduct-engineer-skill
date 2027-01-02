@@ -85,8 +85,45 @@ def variants(raw: bytes, model: Any) -> dict[str, Any]:
     }
 
 
+def damaged(raw: bytes, model: Any, digits: int) -> dict[str, Any]:
+    """Recover fixed-length numeric field candidates without character substitutions."""
+    if not 1 <= digits <= 32:
+        raise ValueError("Expected 1 to 32 digits")
+    image = importlib.import_module("PIL.Image")
+    filters = importlib.import_module("PIL.ImageFilter")
+    gray = image.fromarray(prepare(raw, False)[0, 0].astype(np.uint8))
+    smooth = gray.filter(filters.MedianFilter(3))
+    ink = np.asarray(smooth.filter(filters.GaussianBlur(12)), dtype=np.float32) - np.asarray(smooth)
+    readings: dict[str, str | None] = {}
+    for threshold in (8, 16, 24):
+        binary = image.fromarray(np.where(ink > threshold, 0, 255).astype(np.uint8))
+        for close in (False, True):
+            mode = f"local-{threshold}" + ("-close" if close else "")
+            trial = (
+                binary.filter(filters.MinFilter(3)).filter(filters.MaxFilter(3))
+                if close
+                else binary
+            )
+            batch = np.asarray(trial, dtype=np.float32)[None, None]
+            scores = model([batch])["output"]
+            if scores.shape != (250, 1, len(LABELS)) or not np.isfinite(scores).all():
+                raise ValueError("Invalid recognition output")
+            labels = scores[:, 0].argmax(1).tolist()
+            readings[mode] = decode(labels) if any(i > 1 for i in labels) else None
+    matches = [
+        s for s in readings.values() if s and len(s) == digits and s.isascii() and s.isdigit()
+    ]
+    # Correlated variants are review aids. Never correct a disputed digit by voting.
+    return {
+        "alternatives": readings,
+        "expected_digits": digits,
+        "matching_reads": len(matches),
+        "candidate": matches[0] if len(matches) >= 3 and len(set(matches)) == 1 else None,
+    }
+
+
 def recognize(
-    raw: bytes, directory: Path, restore: bool, *, compare: bool = False
+    raw: bytes, directory: Path, restore: bool, *, compare: bool = False, digits: int | None = None
 ) -> dict[str, Any]:
     blobs = {}
     for suffix, digest in HASHES.items():
@@ -95,12 +132,22 @@ def recognize(
         if hashlib.sha256(blob).hexdigest() != digest:
             raise ValueError("Wrong Open Model Zoo FP16 model checksum")
         blobs[suffix] = blob
-    if not compare:
+    if not compare and digits is None:
         data = prepare(raw, restore)
     ov = importlib.import_module("openvino")
     core = ov.Core()
     net = core.read_model(model=blobs["xml"], weights=blobs["bin"])
     model = core.compile_model(net, "CPU", {"INFERENCE_NUM_THREADS": 2})
+    if digits is not None:
+        return {
+            "schema": "handwriting-digits/v1",
+            "image_sha256": hashlib.sha256(raw).hexdigest(),
+            "model": MODEL,
+            "sha256": HASHES,
+            "runtime": ov.__version__,
+            "requires_review": True,
+            **damaged(raw, model, digits),
+        }
     if compare:
         return {
             "schema": "handwriting/v2",
@@ -131,6 +178,13 @@ def main() -> None:
     parser.add_argument("line", type=Path)
     parser.add_argument("--model-dir", required=True, type=Path)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--damaged-digits",
+        type=int,
+        choices=range(1, 33),
+        metavar="N",
+        help="Review a damaged field known to contain N digits",
+    )
     mode.add_argument("--restore", action="store_true")
     mode.add_argument("--compare", action="store_true", help="Withhold disputed readings")
     args = parser.parse_args()
@@ -150,6 +204,7 @@ def main() -> None:
                 str(args.model_dir),
                 str(int(args.restore)),
                 str(int(args.compare)),
+                str(args.damaged_digits or 0),
             ],
             input=raw,
             capture_output=True,
@@ -171,6 +226,7 @@ if __name__ == "__main__":
                     Path(sys.argv[2]),
                     bool(int(sys.argv[3])),
                     compare=bool(int(sys.argv[4])),
+                    digits=int(sys.argv[5]) or None,
                 )
             )
         )

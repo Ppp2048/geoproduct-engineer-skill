@@ -144,6 +144,14 @@ On Windows Python 3.12.16, the focused suite passed 110 tests. The full suite
 had an intermittent failure in the existing local GeoJSON deadline test. It
 passed unchanged on 3.14.10.
 
+## Local project builder (phases 2, 5 and 12)
+
+[One request and offline replay](../project-builder.md) share a typed brief
+and approval digest between CLI and an opt-in MCP group. Tests cover local
+GeoJSON, radius selection, package replay, stale approval and publication
+failure. Free-form place resolution, automatic discovery and rendering remain
+outside this bounded workflow. A host may translate requests into the brief.
+
 ## Project acquisition background
 
 The architecture reference is the research branch at commit

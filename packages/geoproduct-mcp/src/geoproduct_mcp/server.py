@@ -91,7 +91,7 @@ GROUPS = (*_DATA_GROUPS, "projects")
 
 
 def create_server(state: ServerState, *, groups: Sequence[str] | None = None) -> MCPServer:
-    if groups is not None and (not groups or set(groups) - set(GROUPS)):
+    if groups is not None and (not groups or set(groups) - {*GROUPS, "builder"}):
         raise ValueError("Choose at least one known tool group")
     server: MCPServer = MCPServer(
         name="geoproduct",
@@ -108,6 +108,10 @@ def create_server(state: ServerState, *, groups: Sequence[str] | None = None) ->
     ):
         if name in selected:
             register(server, state)
+    if "builder" in selected:
+        from geoproduct_mcp.tools.builder import register_builder
+
+        register_builder(server, state)
     if "projects" in selected:
         from geoproduct_mcp.tools.projects import register_projects
 
@@ -935,7 +939,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--group",
-        choices=GROUPS,
+        choices=(*GROUPS, "builder"),
         action="append",
         help="Only register this tool group. Repeat to combine.",
     )

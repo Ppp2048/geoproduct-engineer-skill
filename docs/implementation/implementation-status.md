@@ -521,6 +521,10 @@ WARN mismatch. Grouped decimal sums and missing labels have fixture coverage.
 [English line recognition](../live-checks.md#review-a-handwritten-line) matched
 one published example and its synthetically damaged copy. Field accuracy and
 automatic segmentation remain unverified.
+[Comparison](../live-checks.md#compare-handwriting-readings) withheld all
+44 damaged digit strings in a multi-writer stress test. Individual
+readings remain visible. [Automatic table roles](../live-checks.md#infer-table-roles)
+reproduced the WARN grand discrepancy for two aligned English tables.
 [Local page review](../live-checks.md#local-pdf-review) adds opt-in English OCR
 and ruled table candidates. A rendered USGS passage, an image-only fixture,
 a complete synthetic grid and an incomplete grid were checked. Automatic
@@ -552,7 +556,9 @@ reduced held-out mean absolute error from 129.42 s to 47.72 s on one
 December 2026 link under explicit unit assumptions. Two archived
 [Chicago segments](../live-checks.md#compare-chicago-and-nyc) showed smaller
 improvements against speed-derived durations. Generalized prediction,
-incident-aware routing and live contours remain unverified.
+live Austin rerouting and live contours remain unverified.
+[Detour review](../live-checks.md#review-a-candidate-detour) verified an
+alternative on a real Monaco graph with a simulated incident.
 [Recent Austin incidents](../live-checks.md#inspect-austin-incidents) are
 available as separate observations. One live sample passed.
 Other graphs, snapping quality, traffic and graph rights remain

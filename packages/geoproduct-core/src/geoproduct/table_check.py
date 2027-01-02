@@ -124,6 +124,77 @@ def reconcile(
     }
 
 
+def infer(report: dict[str, Any]) -> dict[str, Any]:
+    """Infer a unique detail/summary pairing from headers, never from matching totals."""
+    if len(report["tables"]) != 2:
+        raise ValueError("Automatic comparison needs two tables")
+    roles = {
+        "amount": {"amount", "price", "cost", "quantity", "units", "no of", "value", "employees"},
+        "total": {
+            "total",
+            "total amount",
+            "total cost",
+            "sum",
+            "employees affected",
+            "total units",
+        },
+        "count": {"count", "notices", "records", "n", "number of records"},
+    }
+    headers = []
+    for table in report["tables"]:
+        row = table["header"]
+        if row is None:
+            row = report["blocks"][table["row_sources"][0]["block"]]["rows"][0]
+        headers.append([" ".join(re.findall(r"[a-z0-9]+", s.casefold())) for s in row])
+
+    def column(index: int, role: str) -> int | None:
+        hits = [i for i, name in enumerate(headers[index]) if name in roles[role]]
+        if len(hits) > 1:
+            raise ValueError("Ambiguous numeric headers")
+        return hits[0] if hits else None
+
+    pairs = [
+        (i, 1 - i)
+        for i in range(2)
+        if column(i, "amount") is not None and column(1 - i, "total") is not None
+    ]
+    if len(pairs) != 1:
+        raise ValueError("Cannot infer distinct detail and summary tables")
+    d, s = pairs[0]
+    value = column(d, "amount")
+    total = column(s, "total")
+    count = column(s, "count")
+    labels = [i for i in range(len(headers[s])) if i not in {total, count}]
+    if len(labels) > 1:
+        labels = [i for i in labels if headers[s][i].startswith("summary by ")]
+    if len(labels) != 1:
+        raise ValueError("Ambiguous summary label")
+    label = labels[0]
+    keys = [i for i, h in enumerate(headers[d]) if h and h == headers[s][label] and i != value]
+    if len(keys) > 1:
+        raise ValueError("Ambiguous group key")
+    refs = report["tables"][s]["row_sources"]
+    if report["tables"][s]["header"] is None:
+        refs = refs[1:]
+    totals = []
+    for ref in refs:
+        cell = report["blocks"][ref["block"]]["rows"][ref["row"]][label].strip()
+        if cell.casefold() in {"grand total", "total"}:
+            totals.append(cell)
+    if len(totals) > 1 or (not totals and not keys):
+        raise ValueError("Cannot infer a unique group or grand total")
+    return dict(
+        detail=d,
+        summary=s,
+        value=value,
+        total=total,
+        count=count,
+        label=label,
+        key=keys[0] if keys else None,
+        grand=totals[0] if totals else None,
+    )
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdf", type=Path)
@@ -132,10 +203,17 @@ def main() -> None:
     parser.add_argument("--allow-headerless", action="store_true")
     parser.add_argument("--tessdata", type=Path)
     parser.add_argument("--restore-scan", action="store_true")
+    parser.add_argument("--auto", action="store_true", help="Infer column roles from table headers")
     for field in ("detail", "summary", "value", "label", "total", "key", "count"):
-        parser.add_argument("--" + field, type=int, required=field not in {"key", "count"})
+        parser.add_argument("--" + field, type=int)
     parser.add_argument("--grand")
     args = parser.parse_args()
+    fields = ("detail", "summary", "value", "label", "total", "key", "count", "grand")
+    selection = {field: getattr(args, field) for field in fields}
+    if args.auto and any(x is not None for x in selection.values()):
+        parser.error("Use --auto without manual selectors")
+    if not args.auto and any(selection[k] is None for k in fields[:5]):
+        parser.error("Specify detail, summary, value, label and total or use --auto")
     try:
         report = review(
             args.pdf,
@@ -146,21 +224,11 @@ def main() -> None:
             restore_scan=args.restore_scan,
             allow_headerless=args.allow_headerless,
         )
-        print(
-            json.dumps(
-                reconcile(
-                    report,
-                    detail=args.detail,
-                    summary=args.summary,
-                    value=args.value,
-                    label=args.label,
-                    total=args.total,
-                    key=args.key,
-                    count=args.count,
-                    grand=args.grand,
-                )
-            )
-        )
+        if args.auto:
+            selection = infer(report)
+        result = reconcile(report, **selection)
+        result["inferred"] = args.auto
+        print(json.dumps(result))
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 

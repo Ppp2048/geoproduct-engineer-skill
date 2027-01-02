@@ -868,3 +868,13 @@ worker. Only the crop digest binds the result to its input. [Table checks](live-
 reuse PDF reconstruction and preserve references to each contributing row.
 Operators choose comparable columns and units. These commands produce
 review evidence and cannot promote facts or modify published datasets.
+
+### Optional interpretation and route review
+
+The [detour command](live-checks.md#review-a-candidate-detour) passes
+explicit exclusions to loopback Valhalla and checks the decoded alternative
+against the complete sampled set. Only the local route request changes.
+The incident feed and ordinary route queries retain their contracts.
+Handwriting comparison is an opt-in v2 result with no automatic promotion.
+Header-based role inference supplies selectors to the same decimal
+reconciler as manual review. It never fits columns to make totals agree.

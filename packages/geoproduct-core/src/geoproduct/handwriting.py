@@ -54,7 +54,40 @@ def prepare(raw: bytes, restore: bool) -> Any:
     return np.pad(pixels, ((0, 0), (0, 2000 - width)), mode="edge")[None, None]
 
 
-def recognize(raw: bytes, directory: Path, restore: bool) -> dict[str, Any]:
+def variants(raw: bytes, model: Any) -> dict[str, Any]:
+    """Compare grayscale, background suppression and short-gap closure without voting."""
+    candidates: dict[str, str | None] = {}
+    for mode in ("grayscale", "median-local", "gap-closure"):
+        try:
+            data = prepare(raw, mode != "grayscale")
+            if mode == "gap-closure":
+                # Close small white breaks in dark strokes without replacing the input.
+                image = importlib.import_module("PIL.Image")
+                filters = importlib.import_module("PIL.ImageFilter")
+                gray = image.fromarray(data[0, 0].astype(np.uint8))
+                repaired = gray.filter(filters.MinFilter(3)).filter(filters.MaxFilter(3))
+                data = np.array(repaired, dtype=np.float32)[None, None]
+        except ValueError as err:
+            if str(err) not in {"Insufficient separable ink", "Insufficient contrast"}:
+                raise
+            candidates[mode] = None
+            continue
+        scores = model([data])["output"]
+        if scores.shape != (250, 1, len(LABELS)) or not np.isfinite(scores).all():
+            raise ValueError("Invalid recognition output")
+        labels = scores[:, 0].argmax(1).tolist()
+        candidates[mode] = decode(labels) if any(i > 1 for i in labels) else None
+    agreed = len(set(candidates.values())) == 1 and None not in candidates.values()
+    return {
+        "alternatives": candidates,
+        "agreement": agreed,
+        "candidate": candidates["grayscale"] if agreed else None,
+    }
+
+
+def recognize(
+    raw: bytes, directory: Path, restore: bool, *, compare: bool = False
+) -> dict[str, Any]:
     blobs = {}
     for suffix, digest in HASHES.items():
         with (directory / f"{MODEL}.{suffix}").open("rb") as stream:
@@ -62,11 +95,22 @@ def recognize(raw: bytes, directory: Path, restore: bool) -> dict[str, Any]:
         if hashlib.sha256(blob).hexdigest() != digest:
             raise ValueError("Wrong Open Model Zoo FP16 model checksum")
         blobs[suffix] = blob
-    data = prepare(raw, restore)
+    if not compare:
+        data = prepare(raw, restore)
     ov = importlib.import_module("openvino")
     core = ov.Core()
     net = core.read_model(model=blobs["xml"], weights=blobs["bin"])
     model = core.compile_model(net, "CPU", {"INFERENCE_NUM_THREADS": 2})
+    if compare:
+        return {
+            "schema": "handwriting/v2",
+            "image_sha256": hashlib.sha256(raw).hexdigest(),
+            "model": MODEL,
+            "sha256": HASHES,
+            "runtime": ov.__version__,
+            "requires_review": True,
+            **variants(raw, model),
+        }
     scores = model([data])["output"]
     if scores.shape != (250, 1, len(LABELS)) or not np.isfinite(scores).all():
         raise ValueError("Invalid recognition output")
@@ -86,7 +130,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("line", type=Path)
     parser.add_argument("--model-dir", required=True, type=Path)
-    parser.add_argument("--restore", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--restore", action="store_true")
+    mode.add_argument("--compare", action="store_true", help="Withhold disputed readings")
     args = parser.parse_args()
     try:
         if not args.line.is_file() or args.line.is_symlink():
@@ -103,6 +149,7 @@ def main() -> None:
                 "--worker",
                 str(args.model_dir),
                 str(int(args.restore)),
+                str(int(args.compare)),
             ],
             input=raw,
             capture_output=True,
@@ -123,6 +170,7 @@ if __name__ == "__main__":
                     sys.stdin.buffer.read(8 * 1024**2 + 1),
                     Path(sys.argv[2]),
                     bool(int(sys.argv[3])),
+                    compare=bool(int(sys.argv[4])),
                 )
             )
         )

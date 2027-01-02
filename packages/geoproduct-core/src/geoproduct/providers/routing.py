@@ -170,13 +170,35 @@ class RoutingProvider(Provider):
         return self._query(origin, destination, minutes, None)
 
     def route_with_path(
-        self, origin: tuple[float, float], destination: tuple[float, float]
+        self,
+        origin: tuple[float, float],
+        destination: tuple[float, float],
+        *,
+        exclude: list[tuple[float, float]] | None = None,
+        half_width: float = 0.0005,
     ) -> tuple[ProviderResult[Estimate], list[tuple[float, float]]]:
         """Return timing and path from the same validated Valhalla response."""
         if self._config["engine"] != "valhalla":
             raise GeoProductError(ErrorCode.invalid_input, "Path verification requires Valhalla.")
         paths: list[list[tuple[float, float]]] = []
-        result = self._query(origin, destination, None, paths)
+        rings = []
+        if exclude:
+            if len(exclude) > 8 or not 0.0001 <= half_width <= 0.002:
+                raise ValueError("Invalid exclusion budget")
+            for x, y in exclude:
+                validate_position([x, y])
+                w = half_width
+                ring = [
+                    (x - w, y - w),
+                    (x + w, y - w),
+                    (x + w, y + w),
+                    (x - w, y + w),
+                    (x - w, y - w),
+                ]
+                for point in ring:
+                    validate_position(point)
+                rings.append(ring)
+        result = self._query(origin, destination, None, paths, rings)
         return result, paths[0]
 
     def _query(
@@ -185,6 +207,7 @@ class RoutingProvider(Provider):
         destination: tuple[float, float] | None,
         minutes: int | None,
         paths: list[list[tuple[float, float]]] | None,
+        rings: list[list[tuple[float, float]]] | None = None,
     ) -> ProviderResult[Estimate]:
         config = self._config
         engine, profile = config["engine"], config["profile"]
@@ -227,6 +250,8 @@ class RoutingProvider(Provider):
                 payload.update(units="kilometers")
                 if paths is not None:
                     payload.update(shape_format="polyline6")
+                    if rings:
+                        payload.update(exclude_polygons=rings)
             params = {"json": json.dumps(payload, allow_nan=False, separators=(",", ":"))}
 
         parsed: list[Estimate] = []

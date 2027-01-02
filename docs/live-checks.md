@@ -428,3 +428,67 @@ Review missing groups and differences using the returned row references.
 Exact arithmetic cannot resolve units, cancellations, OCR errors or copied
 rows. Here 633 vs 632 notices and 53,515 vs 53,454 employees flag the
 [cancelled notice](#check-the-california-warn-discrepancy). No automatic exclusions.
+
+## Review a candidate detour
+
+With the approved loopback Valhalla auto settings above and a graph covering
+Austin, run the following from the repository root.
+
+```sh
+uv run --locked python -m geoproduct.providers.detour --live --start -97.75 30.26 --end -97.73 30.29
+```
+
+This sends the same fixed public Austin feed query as incident review. Trip
+points and exclusion polygons go to the local graph. The default square
+extends 0.0005 degrees on each side of a reported point. Set
+`--half-degrees` between 0.0001 and 0.002. These angular buffers cannot
+identify the affected carriageway. A baseline intersection triggers at
+most one second route, with at most eight exclusions. Endpoint conflicts
+or too many intersections return unsupported_exclusions. An alternative
+crossing any sampled box returns unresolved. A detour_candidate still
+requires review. The application does not estimate incident delays.
+
+In a separate local Monaco test, the graph above returned 1,250 m and
+107.254 s. A simulated incident at (7.421810, 43.737009) with half-width
+0.0002 produced a checked 1,535 m alternative in 107.453 estimated seconds.
+The live Austin feed and the Monaco graph were exercised separately.
+
+## Compare handwriting readings
+
+Replace `--restore` with `--compare` in the line command above. The v2
+report gives grayscale, median-local and gap-closure readings. The last
+closes small stroke breaks using a 3 by 3 minimum then maximum filter.
+Disagreement or a blank reading withholds the combined candidate. All
+readings use one model, so even unanimous readings can be wrong.
+
+A Windows stress check used [UCI Pen-Based Recognition of Handwritten
+Digits](https://archive.ics.uci.edu/dataset/81/pen+based+recognition+of+handwritten+digits)
+by E. Alpaydin and F. Alimoglu. For each of 30 training and 14 test writers,
+the first five original digit traces were drawn together on a 360 by 96
+white image with five-pixel black strokes. No training was performed.
+Synthetic damage used Gaussian blur of radius 1.2, intensity scaled by 0.32,
+a horizontal brightness offset of 50 to 160, 4% black noise (seed 7) and
+a two-row light stripe. Exact five-digit matches out of 44 were as follows.
+
+| Input | Grayscale | Median-local | Gap closure | Unanimous correct | Unanimous incorrect | Withheld |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Clean | 19 | 19 | 18 | 18 | 14 | 12 |
+| Damaged | 0 | 20 | 23 | 0 | 0 | 44 |
+
+These are rendered pen traces. They cannot establish performance on real
+damaged pages or free-form prose. Preserve the source and inspect every digit.
+
+## Infer table roles
+
+```sh
+uv run --locked --all-packages --extra pdf-review python -m geoproduct.table_check warn.pdf --page 1 --through 16 --allow-headerless --auto
+```
+
+Use two reconstructed grids with English headers. The command identifies
+one amount column and one summary total, optional counts, a shared group
+header and/or an explicit Total or Grand Total row. A unique Summary by
+header can distinguish a label from extra measures. Inspect the returned
+zero-based selection before relying on differences. With no matching
+group key only the grand row is checked. Ambiguous roles require the
+manual selectors above. The WARN check reproduced the raw +1 and +61
+differences without selecting columns. It did not infer cancellation rules.

@@ -15,6 +15,23 @@ from typing import Any
 MAX_BYTES = 8 * 1024**2
 MAX_PIXELS = 12_000_000
 MAX_TEXT = 100_000
+OCR_LANGUAGES = (
+    "eng",
+    "hin",
+    "hin+eng",
+    "eng+hin",
+    "mar",
+    "ben",
+    "tam",
+    "tel",
+    "kan",
+    "mal",
+    "guj",
+    "pan",
+    "ori",
+    "urd",
+    "asm",
+)
 
 
 def _selected_grid(
@@ -106,6 +123,7 @@ def _review(
     table_box: list[float] | None = None,
     columns: list[float] | None = None,
     rows_at: list[float] | None = None,
+    language: str = "eng",
 ) -> dict[str, Any]:
     if not raw.startswith(b"%PDF-") or len(raw) > MAX_BYTES or not 1 <= page <= 500:
         raise ValueError("Expected a PDF up to 8 MiB and page 1 through 500.")
@@ -151,9 +169,14 @@ def _review(
         "table_status": "candidates" if tables else "no_ruled_grid_detected",
     }
     if tessdata is not None:
-        model = tessdata / "eng.traineddata"
-        if not model.is_file() or model.is_symlink() or model.stat().st_size > 64 * 1024**2:
-            raise ValueError("Expected trusted eng.traineddata.")
+        if language not in OCR_LANGUAGES:
+            raise ValueError("Unsupported OCR language")
+        hashes = {}
+        for code in language.split("+"):
+            model = tessdata / f"{code}.traineddata"
+            if not model.is_file() or model.is_symlink() or model.stat().st_size > 64 * 1024**2:
+                raise ValueError(f"Expected trusted {code}.traineddata.")
+            hashes[code] = hashlib.sha256(model.read_bytes()).hexdigest()
         renderer = importlib.import_module("pypdfium2")
         ocr = importlib.import_module("tesserocr")
         with renderer.PdfDocument(raw) as doc:
@@ -165,16 +188,18 @@ def _review(
             ):
                 raise ValueError("Page exceeds OCR pixel budget.")
             bitmap = target.render(scale=3)
-            with ocr.PyTessBaseAPI(path=str(tessdata), lang="eng") as reader:
+            with ocr.PyTessBaseAPI(path=str(tessdata), lang=language) as reader:
                 reader.SetImage(bitmap.to_pil())
                 text = reader.GetUTF8Text().strip()
                 if not text or len(text) > MAX_TEXT:
                     raise ValueError("No usable OCR text within limits.")
                 result["ocr"] = {
                     "text": text,
+                    "language": language,
                     "mean_confidence": reader.MeanTextConf(),
                     "engine": ocr.tesseract_version().splitlines()[0],
-                    "model_sha256": hashlib.sha256(model.read_bytes()).hexdigest(),
+                    "model_sha256": hashes[language.split("+")[0]],
+                    "models": hashes,
                     "dpi": 216,
                 }
     if len(json.dumps(result)) > 1_000_000:
@@ -195,6 +220,7 @@ def review(
     allow_headerless: bool = False,
     restore_scan: bool = False,
     verify_warn: bool = False,
+    language: str = "eng",
 ) -> dict[str, Any]:
     """Use a disposable parser process. Only pass trusted local inputs."""
     if (
@@ -204,6 +230,8 @@ def review(
     ):
         raise ValueError("Invalid grid bounds.")
     multi = through is not None or scan_grid
+    if language not in OCR_LANGUAGES or (language != "eng" and (multi or tessdata is None)):
+        raise ValueError("Regional OCR requires --tessdata and single page review")
     if restore_scan and not scan_grid:
         raise ValueError("--restore-scan requires --scan-grid.")
     if verify_warn and (through is None or scan_grid):
@@ -228,7 +256,7 @@ def review(
                 "from geoproduct.pdf_review import _worker; _worker()",
                 str(page),
                 str(tessdata.resolve(strict=True)) if tessdata else "",
-                json.dumps([table_box, columns, rows_at], allow_nan=False),
+                json.dumps([table_box, columns, rows_at, language], allow_nan=False),
                 json.dumps([through, scan_grid, allow_headerless, restore_scan, verify_warn]),
             ],
             input=raw,
@@ -283,9 +311,10 @@ def _worker() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pdf", type=Path)
+    parser.add_argument("--language", choices=OCR_LANGUAGES, default="eng")
     parser.add_argument("--page", type=int, required=True)
     parser.add_argument(
-        "--tessdata", type=Path, help="Trusted English model directory to enable OCR"
+        "--tessdata", type=Path, help="Trusted local language model directory to enable OCR"
     )
     parser.add_argument(
         "--table-box", nargs=4, type=float, metavar=("LEFT", "TOP", "RIGHT", "BOTTOM")
@@ -327,6 +356,7 @@ def main() -> None:
                     allow_headerless=args.allow_headerless,
                     restore_scan=args.restore_scan,
                     verify_warn=args.verify_warn,
+                    language=args.language,
                 ),
                 allow_nan=False,
             )

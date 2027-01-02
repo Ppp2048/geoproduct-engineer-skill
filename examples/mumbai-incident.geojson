@@ -1,0 +1,28 @@
+{
+  "type": "FeatureCollection",
+  "source": "Synthetic Mumbai obstruction for offline testing only",
+  "bbox": [
+    72.7,
+    18.8,
+    73,
+    19.2
+  ],
+  "captured_at": "2026-12-30T12:00:00+05:30",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "sim-1",
+      "properties": {
+        "status": "active",
+        "reported_at": "2026-12-30T11:55:00+05:30"
+      },
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          72.824071,
+          18.929351
+        ]
+      }
+    }
+  ]
+}

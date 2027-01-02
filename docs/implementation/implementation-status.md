@@ -543,6 +543,15 @@ See [scope and limits](../architecture.md#derived-geometry). No travel time,
 population estimates, grouped aggregation, 3D construction, general projection
 conversion or continental-scale guarantees. Phase 6 remains open.
 
+## India field checks (phases 4, 5 and 6)
+
+[India workflows](../india-workflows.md) cover local PIN directory review,
+time-stamped incident snapshots and regional single-page OCR. A Mumbai
+loopback graph, a public address candidate and a controlled Devanagari
+scan were exercised. Government metadata matched the fixture columns.
+Direct CSV access was blocked. Live incident coverage, journey accuracy
+and real-world OCR accuracy remain unverified.
+
 ## Task 4 - Network travel (Phase 6, partial)
 
 Self-hosted OSRM and Valhalla route summaries and Valhalla time contours

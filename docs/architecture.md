@@ -757,6 +757,14 @@ rotating wireframe uses the original XYZ paths, including distinct rings.
 Its independently scaled vertical axis is useful for inspection only. The
 ordinary HTML path still uses GeoJSON and needs no tiles extra.
 
+## Regional evidence adapters
+
+[India field checks](india-workflows.md) keep PIN screening local and
+separate from global address parsing. Traffic snapshots require explicit
+timestamps and local coverage. They reuse the existing detour checks
+without changing the Austin feed. Regional OCR uses allowlisted Tesseract
+models inside the existing PDF worker. No model is downloaded automatically.
+
 ## Local page review
 
 The optional pdf-review extra serves a separate operator CLI. It takes one

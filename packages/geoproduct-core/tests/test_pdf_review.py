@@ -128,3 +128,115 @@ def test_selected_merged_and_borderless_grids(tmp_path: Path) -> None:
         _review(grid(), 1, None, box, [44])
     with pytest.raises(ValueError, match="boundary"):
         _review(grid(), 1, None, [44, 50, 270, 170])
+
+
+def test_cross_page_dispatch_and_mismatch(tmp_path: Path):
+    pytest.importorskip("pdfplumber")
+    pdf = pytest.importorskip("pypdf")
+    path = tmp_path / "multi.pdf"
+
+    def save(second):
+        writer = pdf.PdfWriter()
+        for data in [grid(), second]:
+            writer.add_page(pdf.PdfReader(io.BytesIO(data)).pages[0])
+        with path.open("wb") as stream:
+            writer.write(stream)
+
+    save(grid())
+    report = review(path, 1, through=2)
+    assert report["schema"] == "pdf-tables/v1"
+    assert report["pdf_sha256"] == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert report["blocks"][1]["repeated_header"]
+    assert report["tables"][0]["row_sources"] == [
+        {"page": 1, "row": 1, "block": 0},
+        {"page": 2, "row": 1, "block": 1},
+    ]
+    assert report["tables"][0]["repeat_candidates"] == [1]
+    save(grid().replace(b"(Beds)", b"(Size)"))
+    with pytest.raises(ValueError, match="review failed"):
+        review(path, 1, through=2)
+
+
+def test_headerless_requires_explicit_boundary_and_schema():
+    from geoproduct.pdf_tables import _join
+
+    first = dict(
+        rows=[["Site", "Beds"], ["North", "12"]],
+        x_edges=[0, 50, 100],
+        y_edges=[20, 60, 99],
+        page=1,
+        block=0,
+        height=100,
+    )
+    last = dict(first, rows=[["East", "11"], ["West", "15"]], page=2, block=1, y_edges=[3, 50, 99])
+    assert len(_join([first, last], True)) == 3
+    for block, allowed in [
+        (last, False),
+        (dict(last, y_edges=[30, 60, 99]), True),
+        (dict(last, rows=[["A", "B"], ["C", "D"]]), True),
+    ]:
+        with pytest.raises(ValueError, match="continuation"):
+            _join([first, block], allowed)
+    with pytest.raises(ValueError, match="Column"):
+        _join([first, dict(last, x_edges=[0, 70, 100])], True)
+
+
+@pytest.mark.skipif(
+    not os.getenv("GEOPRODUCT_TESSDATA"), reason="requires reviewed English OCR model"
+)
+def test_two_page_scanned_grids(tmp_path: Path):
+    from PIL import Image, ImageDraw, ImageFont
+
+    pages = []
+    for label in ("North", "South"):
+        page = Image.new("RGB", (1150, 650), "white")
+        draw = ImageDraw.Draw(page)
+        for x in [50, 575, 1100]:
+            draw.line((x, 50, x, 600), fill="black", width=5)
+        for y in [50, 325, 600]:
+            draw.line((50, y, 1100, y), fill="black", width=5)
+        for x, y, text in [
+            (120, 130, "Site"),
+            (640, 130, "Region"),
+            (120, 400, label),
+            (640, 400, "Central"),
+        ]:
+            draw.text((x, y), text, font=ImageFont.load_default(size=74), fill="black")
+        pages.append(page)
+    path = tmp_path / "scans.pdf"
+    pages[0].save(path, resolution=216, save_all=True, append_images=pages[1:])
+    report = review(path, 1, Path(os.environ["GEOPRODUCT_TESSDATA"]), scan_grid=True, through=2)
+    assert report["tables"][0]["header"] == ["Site", "Region"]
+    assert [b["rows"][1] for b in report["blocks"]] == [["North", "Central"], ["South", "Central"]]
+    assert len(report["tables"][0]["row_sources"]) == 2
+    assert report["status"] == "needs_review"
+    assert len(report["blocks"][0]["confidence"]) == 2
+
+
+def test_reject_broken_scan_and_flag_digit_mismatch():
+    import numpy as np
+
+    from geoproduct.pdf_tables import _rules, _scan, _suspect_cells
+
+    assert _suspect_cells([["Count"], ["4"], ["v"], ["2"], ["5"]]) == [{"row": 2, "column": 0}]
+    with pytest.raises(ValueError, match="grid"):
+        _rules(np.zeros((100, 100), dtype=bool))
+    image = pytest.importorskip("PIL.Image")
+    pixels = np.full((160, 160), 255, dtype=np.uint8)
+    pixels[[10, 80, 150], :] = 0
+    pixels[:, [10, 80, 150]] = 0
+    pixels[12:75, 80] = 255
+    with pytest.raises(ValueError, match="Broken"):
+        _scan(image.fromarray(pixels), None)
+
+
+def test_page_range_limits(tmp_path: Path):
+    from geoproduct.pdf_tables import reconstruct
+
+    for first, last in [(0, 2), (2, 1), (1, 21), (499, 501)]:
+        with pytest.raises(ValueError, match="20 consecutive"):
+            reconstruct(b"%PDF-", first, last, None, False)
+    with pytest.raises(ValueError, match="tessdata"):
+        review(tmp_path / "doc.pdf", 1, scan_grid=True)
+    with pytest.raises(ValueError, match="manual"):
+        review(tmp_path / "doc.pdf", 1, through=3, columns=[90])

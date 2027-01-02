@@ -508,8 +508,10 @@ exercises a page-one match, altered year rejection and MCP dataset reload.
 A valid replacement invalidates a stale quote on recheck in offline tests.
 [Selected PDF grids](../live-checks.md#select-a-complex-pdf-table) recover the
 USGS Table 2 body with six two-row spans. Offline tests exercise merged
-headers and guided borderless layouts. Unreviewed documents, scanned tables
-and general cell accuracy remain unverified.
+headers and guided borderless layouts. [Page joins and scan review](../live-checks.md#reconstruct-table-pages)
+are implemented for aligned digital tables and upright ruled scans. The
+16-page WARN check exposed a detail/summary count discrepancy and a
+rasterized crop exposed an OCR digit error. General accuracy is unverified.
 [Local page review](../live-checks.md#local-pdf-review) adds opt-in English OCR
 and ruled table candidates. A rendered USGS passage, an image-only fixture,
 a complete synthetic grid and an incomplete grid were checked. Automatic
@@ -536,7 +538,10 @@ successful retry and cache reuse is tested offline. The self-hosted
 [Valhalla comparison](../live-checks.md#reproduce-the-valhalla-comparison)
 matched the Monaco engine response after reload. The [historical drive](../live-checks.md#compare-real-elapsed-times-in-seattle)
 yielded 12 matched windows out of 25, with 121.671 s mean absolute error
-per 300 s. Current traffic performance and live contours remain unverified.
+per 300 s. [NYC link calibration](../live-checks.md#evaluate-nyc-traffic-calibration)
+reduced held-out mean absolute error from 129.42 s to 47.72 s on one
+December 2026 link under explicit unit assumptions. Generalized prediction,
+incident awareness and live contours remain unverified.
 Other graphs, snapping quality, traffic and graph rights remain
 operator checks. No graph hosting, matrix solver, itinerary or OSRM contours.
 

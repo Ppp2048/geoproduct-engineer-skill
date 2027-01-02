@@ -516,6 +516,11 @@ counted separately. A rasterized crop exposed an OCR digit error. With
 opt-in [restoration](../live-checks.md#restore-a-scanned-grid), a deliberately
 faded, blurred and rotated variant matched 72 digital cells. General accuracy
 is unverified.
+[Column checks](../live-checks.md#compare-extracted-totals) detected the raw
+WARN mismatch. Grouped decimal sums and missing labels have fixture coverage.
+[English line recognition](../live-checks.md#review-a-handwritten-line) matched
+one published example and its synthetically damaged copy. Field accuracy and
+automatic segmentation remain unverified.
 [Local page review](../live-checks.md#local-pdf-review) adds opt-in English OCR
 and ruled table candidates. A rendered USGS passage, an image-only fixture,
 a complete synthetic grid and an incomplete grid were checked. Automatic
@@ -547,7 +552,9 @@ reduced held-out mean absolute error from 129.42 s to 47.72 s on one
 December 2026 link under explicit unit assumptions. Two archived
 [Chicago segments](../live-checks.md#compare-chicago-and-nyc) showed smaller
 improvements against speed-derived durations. Generalized prediction,
-incident awareness and live contours remain unverified.
+incident-aware routing and live contours remain unverified.
+[Recent Austin incidents](../live-checks.md#inspect-austin-incidents) are
+available as separate observations. One live sample passed.
 Other graphs, snapping quality, traffic and graph rights remain
 operator checks. No graph hosting, matrix solver, itinerary or OSRM contours.
 

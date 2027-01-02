@@ -365,4 +365,66 @@ blurred with a 0.7 pixel Gaussian radius and faded to gray levels 145–237.
 The correction was -2.4 degrees. All 72 strings agreed with the digital
 table on this example. The original unprocessed OCR error above is still
 relevant. Reject unsuitable scans and review outputs manually. Page warping,
-handwriting, missing rulings and large rotations remain out of scope.
+handwritten grids, missing rulings and large rotations remain out of scope.
+
+## Inspect Austin incidents
+
+```sh
+uv run --locked python -m geoproduct.providers.incidents --live --bbox -98 30 -97 31
+```
+
+This contacts [City of Austin Real-Time Traffic Incident Reports](https://datahub.austintexas.gov/d/dx9v-zd7x)
+through the guarded fetcher (25 seconds, 1 MiB). Only the latest 500 reports
+are sampled. The WGS84 west/south/east/north box stays local. Results include
+source, body digest, retrieval time and active reports published within the
+last hour. Publication time cannot establish that a road is still affected.
+On 2027-01-02 at 07:13 UTC the sample returned one such point from 500 reports.
+No inference about clear roads, traffic speed or route delay is justified.
+
+## Review a handwritten line
+
+Select a tightly cropped, upright English line from a trusted scan as a JPEG
+or PNG. Preserve the original page and record the crop separately. Review
+[Intel's model card and sample](https://github.com/openvinotoolkit/open_model_zoo/tree/master/models/intel/handwritten-english-recognition-0001)
+and applicable rights before obtaining the Open Model Zoo 2023.0 FP16
+[XML](https://storage.openvinotoolkit.org/repositories/open_model_zoo/2023.0/models_bin/1/handwritten-english-recognition-0001/FP16/handwritten-english-recognition-0001.xml)
+and [weights](https://storage.openvinotoolkit.org/repositories/open_model_zoo/2023.0/models_bin/1/handwritten-english-recognition-0001/FP16/handwritten-english-recognition-0001.bin).
+Keep their filenames in a local directory. No model ships with this repo.
+From the repo root in PowerShell, isolate the optional runtime from the
+project NumPy version. The first uv run downloads packages.
+
+```powershell
+$env:PYTHONPATH = (Resolve-Path packages/geoproduct-core/src).Path
+uv run --no-project --python 3.12 --with openvino==2025.4.0 --with pillow --with numpy==2.2.6 python -m geoproduct.handwriting line.jpg --model-dir models --restore
+```
+
+Compare with a run omitting `--restore`. This option applies median filtering
+and local background subtraction, which can also erase faint marks. Limits
+are 8 MiB, 12 MP and 2000 pixels wide after scaling to 96 pixels high.
+A CPU subprocess checks both model digests and has a 40 second timeout.
+The published example and a synthetic variant (45% intensity, horizontal
+brightness offset 25 to 125 and 2% black noise with NumPy seed 7) both
+read "Picture ID. and Passport photo" on Windows, the latter with restoration.
+One example cannot establish accuracy on other writers or actual paper damage.
+Compare every candidate to the original. No full-page segmentation or verification.
+
+## Compare extracted totals
+
+Inspect the [table report](#reconstruct-table-pages) first. For the same
+California WARN file, compare all detail rows to the printed grand total.
+
+```sh
+uv run --locked --all-packages --extra pdf-review python -m geoproduct.table_check warn.pdf --page 1 --through 16 --allow-headerless --detail 0 --value 5 --summary 1 --label 0 --count 1 --total 2 --grand Total
+```
+
+Table and column indices start at zero. Single-block grids must have one
+header row. Multi-page grids use the reconstructed row references. With
+`--grand` alone only that exact summary label is checked. Add `--key N`
+to group by detail column N and compare every group with its summary label.
+For group checks alone omit `--grand`. Labels are case sensitive after trimming.
+Counts are optional. Use plain signed decimals with optional comma thousands
+separators. Duplicate summary labels or ambiguous numeric formats halt review.
+Review missing groups and differences using the returned row references.
+Exact arithmetic cannot resolve units, cancellations, OCR errors or copied
+rows. Here 633 vs 632 notices and 53,515 vs 53,454 employees flag the
+[cancelled notice](#check-the-california-warn-discrepancy). No automatic exclusions.

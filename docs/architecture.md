@@ -857,3 +857,14 @@ expected columns and dates, groups by received month and compares raw
 counts, cancellation-adjusted counts and monthly summary sums. It does
 not modify the source or change the default handling of duplicate rows.
 See [field checks](live-checks.md#compare-chicago-and-nyc).
+
+## Review commands and evidence boundaries
+
+[Incident review](live-checks.md#inspect-austin-incidents) queries one fixed
+endpoint through Fetcher. The spatial filter runs locally and the report
+never adjusts route weights. [Line OCR](live-checks.md#review-a-handwritten-line)
+uses isolated optional dependencies, verified model bytes and a separate
+worker. Only the crop digest binds the result to its input. [Table checks](live-checks.md#compare-extracted-totals)
+reuse PDF reconstruction and preserve references to each contributing row.
+Operators choose comparable columns and units. These commands produce
+review evidence and cannot promote facts or modify published datasets.

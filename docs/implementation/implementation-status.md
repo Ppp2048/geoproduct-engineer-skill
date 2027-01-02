@@ -506,7 +506,10 @@ The optional dependency is separate from the base installation.
 A [reviewed USGS fact sheet](../live-checks.md#verify-a-reviewed-usgs-report)
 exercises a page-one match, altered year rejection and MCP dataset reload.
 A valid replacement invalidates a stale quote on recheck in offline tests.
-Other reports, provider availability and table accuracy remain unverified.
+[Selected PDF grids](../live-checks.md#select-a-complex-pdf-table) recover the
+USGS Table 2 body with six two-row spans. Offline tests exercise merged
+headers and guided borderless layouts. Unreviewed documents, scanned tables
+and general cell accuracy remain unverified.
 [Local page review](../live-checks.md#local-pdf-review) adds opt-in English OCR
 and ruled table candidates. A rendered USGS passage, an image-only fixture,
 a complete synthetic grid and an incomplete grid were checked. Automatic
@@ -531,8 +534,9 @@ estimate evidence. See [setup](../onboarding.md#travel-estimates).
 passed pipeline reload with credited estimates. A failed route followed by a
 successful retry and cache reuse is tested offline. The self-hosted
 [Valhalla comparison](../live-checks.md#reproduce-the-valhalla-comparison)
-matched the Monaco engine response after reload. Error metrics have synthetic
-coverage. Observed travel times and live contours remain unverified.
+matched the Monaco engine response after reload. The [historical drive](../live-checks.md#compare-real-elapsed-times-in-seattle)
+yielded 12 matched windows out of 25, with 121.671 s mean absolute error
+per 300 s. Current traffic performance and live contours remain unverified.
 Other graphs, snapping quality, traffic and graph rights remain
 operator checks. No graph hosting, matrix solver, itinerary or OSRM contours.
 

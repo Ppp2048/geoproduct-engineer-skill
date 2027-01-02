@@ -91,6 +91,41 @@ def _parse(raw: Any, engine: str, minutes: int | None) -> Estimate:
     )
 
 
+def _decode_path(encoded: str) -> list[tuple[float, float]]:
+    """Valhalla single-leg polyline6, in geographic longitude/latitude order."""
+    if not isinstance(encoded, str) or not 4 <= len(encoded) <= 100_000:
+        raise ValueError("Invalid Valhalla polyline6")
+    coords = []
+    lat = lon = index = 0
+
+    def delta() -> int:
+        nonlocal index
+        value = 0
+        for shift in range(0, 30, 5):
+            if index >= len(encoded):
+                raise ValueError("Invalid Valhalla polyline6")
+            part = ord(encoded[index]) - 63
+            index += 1
+            if not 0 <= part <= 63:
+                raise ValueError("Invalid Valhalla polyline6")
+            value |= (part & 31) << shift
+            if part < 32:
+                return ~(value >> 1) if value & 1 else value >> 1
+        raise ValueError("Invalid Valhalla polyline6")
+
+    while index < len(encoded):
+        lat += delta()
+        lon += delta()
+        point = (lon / 1e6, lat / 1e6)
+        validate_position(point)
+        coords.append(point)
+        if len(coords) > 5000:
+            raise ValueError("Invalid Valhalla polyline6")
+    if len(coords) < 2 or len(set(coords)) < 2:
+        raise ValueError("Invalid Valhalla polyline6")
+    return coords
+
+
 class RoutingProvider(Provider):
     def __init__(
         self, config: dict[str, str], settings: HttpSettings, transport: httpx2.BaseTransport | None
@@ -132,6 +167,25 @@ class RoutingProvider(Provider):
         destination: tuple[float, float] | None,
         minutes: int | None,
     ) -> ProviderResult[Estimate]:
+        return self._query(origin, destination, minutes, None)
+
+    def route_with_path(
+        self, origin: tuple[float, float], destination: tuple[float, float]
+    ) -> tuple[ProviderResult[Estimate], list[tuple[float, float]]]:
+        """Return timing and path from the same validated Valhalla response."""
+        if self._config["engine"] != "valhalla":
+            raise GeoProductError(ErrorCode.invalid_input, "Path verification requires Valhalla.")
+        paths: list[list[tuple[float, float]]] = []
+        result = self._query(origin, destination, None, paths)
+        return result, paths[0]
+
+    def _query(
+        self,
+        origin: tuple[float, float],
+        destination: tuple[float, float] | None,
+        minutes: int | None,
+        paths: list[list[tuple[float, float]]] | None,
+    ) -> ProviderResult[Estimate]:
         config = self._config
         engine, profile = config["engine"], config["profile"]
         self.verify(
@@ -171,13 +225,21 @@ class RoutingProvider(Provider):
                 payload.update(contours=[{"time": minutes}], polygons=True, denoise=0)
             else:
                 payload.update(units="kilometers")
+                if paths is not None:
+                    payload.update(shape_format="polyline6")
             params = {"json": json.dumps(payload, allow_nan=False, separators=(",", ":"))}
 
         parsed: list[Estimate] = []
 
         def check(data: Any) -> GeoProductError | None:
             try:
-                parsed.append(_parse(data, engine, minutes))
+                estimate = _parse(data, engine, minutes)
+                if paths is not None:
+                    legs = data["trip"]["legs"]
+                    if not isinstance(legs, list) or len(legs) != 1:
+                        raise ValueError
+                    paths.append(_decode_path(legs[0]["shape"]))
+                parsed.append(estimate)
             except (
                 KeyError,
                 ValueError,

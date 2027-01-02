@@ -136,3 +136,67 @@ lines with selectable text. Scanned tables, decorative boxes, merged cells
 and borderless layouts require manual review. Empty output cannot establish
 that a report contains no tables. Keep model files and reports out of Git.
 Use trusted local files only. See [parser limits](architecture.md#local-page-review).
+
+## Compare real elapsed times in Seattle
+
+This historical benchmark compares a single recorded drive with an operator's
+local Valhalla graph. Read the terms for the [Newson and Krumm test trip](https://www.microsoft.com/en-us/research/publication/hidden-markov-map-matching-noise-sparseness/)
+and the [BBBike Seattle extract](https://download.bbbike.org/osm/bbbike/Seattle/).
+Keep data outside the repository. Credit [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+via BBBike for the graph, ODbL 1.0. The trace is a separate Microsoft Research
+input. No rights to redistribute it are assumed.
+
+1. Save the page's GPS text file as `gps_data.txt` without converting line
+   endings. Only SHA-256 `d68a05a15564d961c0a0a4f2e905362e9dd86772ece98cc0b6835cf41d705bf6`
+   is accepted. No arbitrary tracks or new downloads are enabled.
+2. Follow the Monaco Valhalla instructions above with a fresh directory,
+   Seattle instead of Monaco, and a loopback listener. The run here used
+   pyvalhalla 3.9.3 on WSL, port 18474, and the Seattle PBF served on
+   26 December 2026, SHA-256
+   `1a3ff5e57ed33febaec79dccf5b70c15c0d9ebedc21247fa8f424258947dbf84`.
+   The public URL changes. Record your own digest, engine version and build
+   settings. Set the operator URL, profile `auto`, engine `valhalla`,
+   DATA_VERSION `osm-` plus your PBF digest, attribution, licence and user
+   agent. No Monaco reference or duration array is needed.
+3. Run `uv run --locked python -m geoproduct.providers.seattle_timing gps_data.txt`.
+   The client requests routes only for continuous windows (22 in this run).
+   Store JSON privately for comparison. Stop your instance after the test.
+
+| Jan 17, 2009 drive versus December 2026 graph | Result |
+|---|---:|
+| Full windows of 300 sample intervals | 25 |
+| Excluded due to timestamp gaps | 3 |
+| Excluded due to path distance above 50 m | 10 |
+| Matched five-minute windows | 12 |
+| Mean absolute error | 121.671 s |
+| Mean estimate minus elapsed time | -108.273 s |
+| Largest absolute error | 228.112 s |
+
+Thirty trailing intervals were outside the full windows. Results include
+stops. Path filtering reduces coverage and may bias the sample. The drive
+was recorded for map matching, with no matched historical traffic data.
+A nearby parallel road can satisfy the path threshold. Do not infer current
+traffic accuracy, independence of windows or a general correction factor.
+
+## Select a complex PDF table
+
+Use the reviewed USGS file and the pdf-review extra above. For the body of
+Table 2 on page three run
+
+```sh
+uv run --locked --all-packages --extra pdf-review python -m geoproduct.pdf_review report.pdf --page 3 --table-box 48 115 564 309
+```
+
+The four numbers are left, top, right and bottom PDF points from the
+top-left. The selection excludes the header, illustrations and caption.
+The two outer columns otherwise lack closing borders. Compare the 12 rows
+and seven columns with the rendered page. Six cells span two rows. Read
+the text once at the anchor, with null continuation slots. The USGS
+test with the English model checks these spans and selected values.
+
+For borderless text, supply all interior boundaries on each unruled axis.
+For example, the synthetic two-by-two fixture uses
+`--table-box 30 50 270 170 --columns 150 --rows 110`. Guides replace line
+detection on that axis. A misplaced guide in whitespace can still misgroup
+cells. Review all results. Neither scanned-table reconstruction nor automatic
+cross-page joins are supported.

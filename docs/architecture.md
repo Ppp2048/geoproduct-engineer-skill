@@ -878,3 +878,10 @@ The incident feed and ordinary route queries retain their contracts.
 Handwriting comparison is an opt-in v2 result with no automatic promotion.
 Header-based role inference supplies selectors to the same decimal
 reconciler as manual review. It never fits columns to make totals agree.
+
+The [Austin adapter](live-checks.md#austin-graph-and-live-reports) can
+retry once when the first alternative meets new incident boxes. It reuses
+the same snapshot and checks all boxes again. Fixed-width digit recovery
+is a separate review contract. Structural table inference uses key overlap
+and cardinality before comparing totals. Neither mechanism adjusts input
+values to match an expected result.

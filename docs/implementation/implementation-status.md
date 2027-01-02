@@ -525,6 +525,9 @@ automatic segmentation remain unverified.
 44 damaged digit strings in a multi-writer stress test. Individual
 readings remain visible. [Automatic table roles](../live-checks.md#infer-table-roles)
 reproduced the WARN grand discrepancy for two aligned English tables.
+[Structural selection](../live-checks.md#interpret-unfamiliar-grids) worked on
+two generated layouts. [Digit recovery](../live-checks.md#review-badly-degraded-numeric-fields)
+suggested 17 of 44 damaged strings, two incorrectly. Manual review is required.
 [Local page review](../live-checks.md#local-pdf-review) adds opt-in English OCR
 and ruled table candidates. A rendered USGS passage, an image-only fixture,
 a complete synthetic grid and an incomplete grid were checked. Automatic
@@ -556,7 +559,10 @@ reduced held-out mean absolute error from 129.42 s to 47.72 s on one
 December 2026 link under explicit unit assumptions. Two archived
 [Chicago segments](../live-checks.md#compare-chicago-and-nyc) showed smaller
 improvements against speed-derived durations. Generalized prediction,
-live Austin rerouting and live contours remain unverified.
+rerouting around an active Austin report and live contours remain unverified.
+The [Austin run](../live-checks.md#austin-graph-and-live-reports) joined a live
+feed to a local graph with no active reports. A separate archived-location
+simulation returned a checked detour. Offline tests cover a second exclusion.
 [Detour review](../live-checks.md#review-a-candidate-detour) verified an
 alternative on a real Monaco graph with a simulated incident.
 [Recent Austin incidents](../live-checks.md#inspect-austin-incidents) are

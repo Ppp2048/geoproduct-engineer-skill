@@ -837,3 +837,23 @@ and ambiguous grids fail. Partial or missed grids, skew, merged cells and
 split rows require manual inspection. A missed boundary may join cells.
 Output stays under the existing JSON budget and requires human review.
 See [examples and discrepancies](live-checks.md#reconstruct-table-pages).
+
+## City-specific calibration and document checks
+
+NYC and Chicago have separate input validation and a shared chronological
+scorer. Chicago requires one straight directed segment. It uses the source
+clock and requires three readings per eligible day-hour for a ten-minute
+feed. The source code -1 denotes missing speed. A zero speed has no finite
+derived duration. Both are counted separately. The 50 m route check uses
+the line between reported endpoints. This conservative restriction can
+reject curved streets. Ordinary routing never uses fitted factors.
+
+The optional scan restoration pass uses histogram separation, contrast
+normalization and a coarse then fine search for aligned horizontal and
+vertical rules. It rejects estimates above five degrees, expands around
+the image centre and checks the pixel budget before rotation. Output is
+still a review candidate. The optional digital WARN check validates the
+expected columns and dates, groups by received month and compares raw
+counts, cancellation-adjusted counts and monthly summary sums. It does
+not modify the source or change the default handling of duplicate rows.
+See [field checks](live-checks.md#compare-chicago-and-nyc).

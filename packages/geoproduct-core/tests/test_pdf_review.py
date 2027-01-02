@@ -240,3 +240,60 @@ def test_page_range_limits(tmp_path: Path):
         review(tmp_path / "doc.pdf", 1, scan_grid=True)
     with pytest.raises(ValueError, match="manual"):
         review(tmp_path / "doc.pdf", 1, through=3, columns=[90])
+
+
+def test_restore_requires_explicit_scan(tmp_path: Path):
+    with pytest.raises(ValueError, match="scan-grid"):
+        review(tmp_path / "scan.pdf", 1, restore_scan=True)
+    with pytest.raises(ValueError, match="digital"):
+        review(tmp_path / "scan.pdf", 1, verify_warn=True)
+
+
+def test_low_contrast_and_excess_rotation_refused():
+    image = pytest.importorskip("PIL.Image")
+    draw = pytest.importorskip("PIL.ImageDraw")
+    from geoproduct.pdf_tables import _restore
+
+    page = image.new("L", (640, 360), 240)
+    with pytest.raises(ValueError, match="contrast"):
+        _restore(page)
+    pen = draw.Draw(page)
+    for y in (50, 150, 250):
+        pen.line((30, y, 610, y), fill=20, width=4)
+    with pytest.raises(ValueError, match="Skew"):
+        _restore(page.rotate(6, expand=True, fillcolor=255))
+
+
+@pytest.mark.skipif(
+    not os.getenv("GEOPRODUCT_TESSDATA"), reason="requires reviewed English OCR model"
+)
+@pytest.mark.parametrize("angle", [-2.4, 3.0])
+def test_faded_rotated_grid(tmp_path: Path, angle: float):
+    from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+    image = Image.new("L", (1150, 650), 235)
+    draw = ImageDraw.Draw(image)
+    for x in (50, 575, 1100):
+        draw.line((x, 50, x, 600), fill=150, width=5)
+    for y in (50, 325, 600):
+        draw.line((50, y, 1100, y), fill=150, width=5)
+    for x, y, text in [
+        (120, 130, "Site"),
+        (640, 130, "Region"),
+        (120, 400, "North"),
+        (640, 400, "Central"),
+    ]:
+        draw.text((x, y), text, font=ImageFont.load_default(size=74), fill=150)
+    path = tmp_path / "degraded.pdf"
+    image.rotate(angle, expand=True, fillcolor=235, resample=Image.Resampling.BICUBIC).filter(
+        ImageFilter.GaussianBlur(0.75)
+    ).save(path, resolution=216)
+    digest = hashlib.sha256(path.read_bytes()).hexdigest()
+    result = review(
+        path, 1, Path(os.environ["GEOPRODUCT_TESSDATA"]), scan_grid=True, restore_scan=True
+    )
+    block = result["blocks"][0]
+    assert block["transform"]["ccw_degrees"] == pytest.approx(-angle, abs=0.12)
+    assert block["rows"] == [["Site", "Region"], ["North", "Central"]]
+    assert result["pdf_sha256"] == digest == hashlib.sha256(path.read_bytes()).hexdigest()
+    assert result["status"] == "needs_review"

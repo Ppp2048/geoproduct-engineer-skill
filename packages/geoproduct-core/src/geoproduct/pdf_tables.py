@@ -40,6 +40,60 @@ def _suspect_cells(rows: list[list[str]]) -> list[dict[str, int]]:
     return flags
 
 
+def _restore(image: Any) -> tuple[Any, dict[str, Any]]:
+    """Estimate small skew from ruling projections. Keep the source untouched."""
+    pil = importlib.import_module("PIL.Image")
+    gray = image.convert("L")
+    counts = np.asarray(gray.histogram(), dtype=float)
+    # Separate ink from paper by maximizing between-class variance (Otsu).
+    weights = counts.cumsum()
+    moments = (counts * np.arange(256)).cumsum()
+    score = (moments[-1] * weights - moments * weights[-1]) ** 2 / np.maximum(
+        weights * (weights[-1] - weights), 1
+    )
+    threshold = int(score.argmax())
+    foreground = weights[threshold]
+    if not 0.002 < foreground / weights[-1] < 0.55:
+        raise ValueError("Insufficient scan contrast.")
+    dark = moments[threshold] / foreground
+    light = (moments[-1] - moments[threshold]) / (weights[-1] - foreground)
+    if light - dark < 20:
+        raise ValueError("Unusable scan contrast.")
+    normalized = gray.point(
+        [min(255, max(0, round(255 * (n - dark) / (light - dark)))) for n in range(256)]
+    )
+    preview = normalized.copy()
+    preview.thumbnail((1200, 1200))
+
+    def strength(angle: float) -> float:
+        rotated = preview.rotate(angle, resample=pil.Resampling.BILINEAR, fillcolor=255)
+        ink = 1 - np.asarray(rotated, dtype=float) / 255
+        return float(np.mean(ink.mean(axis=0) ** 3) + np.mean(ink.mean(axis=1) ** 3))
+
+    coarse = max((i / 4 for i in range(-24, 25)), key=strength)
+    best: float = max((coarse + i / 50 for i in range(-12, 13)), key=strength)
+    angle = round(best, 3)
+    if abs(angle) > 5:
+        raise ValueError("Skew exceeds five degrees.")
+    if abs(angle) < 0.04:
+        angle = 0.0
+    # Expand rather than cropping page corners. Preserve the coordinate transform.
+    radians = math.radians(abs(angle))
+    w, h = normalized.size
+    cos, sin = math.cos(radians), math.sin(radians)
+    if (math.ceil(w * cos + h * sin) + 2) * (math.ceil(h * cos + w * sin) + 2) > 12000000:
+        raise ValueError("Expanded scan exceeds pixel budget.")
+    adjusted = normalized.rotate(angle, resample=pil.Resampling.BICUBIC, expand=True, fillcolor=255)
+    return adjusted, {
+        "ccw_degrees": angle,
+        "input_pixels": [w, h],
+        "output_pixels": list(adjusted.size),
+        "ink_level": float(dark),
+        "paper_level": float(light),
+        "edges_in": "corrected_page_points",
+    }
+
+
 def _scan(image: Any, reader: Any) -> dict[str, Any]:
     mask = np.asarray(image.convert("L")) < 140
     horizontal, vertical = _rules(mask), _rules(mask.T)
@@ -133,7 +187,13 @@ def _join(pages: list[dict[str, Any]], headerless: bool) -> list[dict[str, int]]
 
 
 def reconstruct(
-    raw: bytes, first: int, last: int, model: Path | None, headerless: bool
+    raw: bytes,
+    first: int,
+    last: int,
+    model: Path | None,
+    headerless: bool,
+    restore: bool = False,
+    verify_warn: bool = False,
 ) -> dict[str, Any]:
     from geoproduct.pdf_review import MAX_BYTES, MAX_PIXELS
 
@@ -144,6 +204,8 @@ def reconstruct(
         or last - first >= 20
     ):
         raise ValueError("Select up to 20 consecutive pages.")
+    if restore and model is None:
+        raise ValueError("Restore requires a scan.")
     pages: list[dict[str, Any]] = []
     result: dict[str, Any] = {
         "schema": "pdf-tables/v1",
@@ -196,7 +258,15 @@ def reconstruct(
                     raise ValueError("OCR pixel limit exceeded.")
                 bitmap = page.render(scale=3)
                 try:
-                    pages.append(dict(_scan(bitmap.to_pil(), reader), page=number, height=height))
+                    image = bitmap.to_pil()
+                    if restore:
+                        image, transform = _restore(image)
+                        block = _scan(image, reader)
+                        block["transform"] = transform
+                        height = image.height / 3
+                    else:
+                        block = _scan(image, reader)
+                    pages.append(dict(block, page=number, height=height))
                 finally:
                     bitmap.close()
                     page.close()
@@ -229,6 +299,10 @@ def reconstruct(
                 repeats.append(index)
             seen.add(key)
         table["repeat_candidates"] = repeats
+    if verify_warn:
+        from geoproduct.warn_review import reconcile
+
+        result["warn_check"] = reconcile(result)
     if len(json.dumps(result, allow_nan=False)) > 1000000:
         raise ValueError("Table report exceeds output limit.")
     return result

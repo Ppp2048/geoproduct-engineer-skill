@@ -277,9 +277,92 @@ Department [WARN report mirrored in pdfplumber fixtures](https://github.com/jsvi
 Use `--page 1 --through 16 --allow-headerless` only after verifying that
 the report continues without column headings. The 17 blocks formed two
 groups. The detail list contained 633 rows with seven repeat candidates,
-while the summary showed 632 notices. The cause remains unresolved.
+while the summary showed 632 notices. The [cancellation check](#check-the-california-warn-discrepancy) reconciles the counts.
 No records were removed. Page 15 also starts a separate nine-column summary
 with ten data rows including its total. A rasterized crop of the final
 eight rows preserved the grid but misread a 7 as v. The numeric-column
 heuristic flagged this and also flagged a legitimate Total label.
 Review the original whenever a value matters.
+
+## Compare Chicago and NYC
+
+Use the same local calibration command separately for each city. NYC remains
+the default. Chicago uses [Traffic Tracker segment estimates](https://data.cityofchicago.org/d/4g9f-3jbs),
+an archived City of Chicago product based on CTA bus GPS observations.
+Durations here are derived from reported miles and estimated mph. Do not
+pool these with DOT interval averages or interpret them as measured car trips.
+
+Obtain a reviewed JSON export for **one** directed segment. Example query
+parameters for `https://data.cityofchicago.org/resource/4g9f-3jbs.json` follow.
+Use URL encoding and substitute 137 for 127 for the second segment.
+
+```text
+$select=time,segment_id,speed,street,direction,from_street,to_street,length,start_latitude,start_longitude,end_latitude,end_longitude
+$where=time >= '2026-04-01T00:00:00' AND time < '2026-04-29T00:00:00' AND segment_id=127
+$order=time
+$limit=5000
+```
+
+Follow the Valhalla setup with the [Chicago PBF](https://download.bbbike.org/osm/bbbike/Chicago/)
+and a separate tile directory. Use the actual PBF digest in DATA_VERSION,
+credit [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)
+via BBBike under ODbL 1.0, and configure the loopback auto graph. The test
+used Valhalla 3.9.3 on WSL. Run the following for each file.
+
+```sh
+uv run --locked python -m geoproduct.providers.nyc_calibration chi127.json --city chicago --split 2026-04-22
+```
+
+| Ashland segment | Training | Holdout | Fallback | Baseline MAE | Adjusted MAE |
+|---|---:|---:|---:|---:|---:|
+| 127 NB, Addison to Irving Park | 2,175 | 706 | 9 | 13.08 s | 12.11 s |
+| 137 SB, 71st to 79th | 2,672 | 892 | 0 | 19.71 s | 17.28 s |
+
+Of 3,828 readings per segment, the two runs excluded 942 and 264 unavailable
+speeds respectively. Five more northbound readings were zero. Path distances
+from the straight reference were 13.33 m and 15.23 m. Only April 22–28
+readings that passed validation contributed to the holdout metrics. The
+December 2026 graph postdates this sample. The NYC rerun separately
+reproduced 129.42 s and 47.72 s. No factors transfer across cities.
+
+| Input | SHA-256 |
+|---|---|
+| Chicago PBF | `921db98be4783ac122cd6eee9406c15d1e645eedc89981b38cec197e88eaf33a` |
+| 127 JSON | `30d0267eb6cb131eeff232fa123c6c09b941db5995d006c313df21095d258add` |
+| 137 JSON | `7ade1636f4e02a46b46c42380edea0d5d7cff38c987750ff2c102854dd743bcd` |
+
+## Check the California WARN discrepancy
+
+Use the pinned WARN report above. Preserve the raw rows and review the
+company marker and page 16 footnote before interpreting the adjustment.
+
+```sh
+uv run --locked --all-packages --extra pdf-review python -m geoproduct.pdf_review warn.pdf --page 1 --through 16 --allow-headerless --verify-warn
+```
+
+The `warn_check` object reports notices and employees in that order.
+Page 2, zero-based block 1 row 31, has a 30 July 2015 received date,
+61 employees and the exact suffix `(CANCELLED)**`. Page 16 explicitly
+identifies the double asterisk as a cancellation. July changes from
+72 / 8,635 to 71 / 8,574 under this rule. The full report changes from
+633 / 53,515 to 632 / 53,454. All nine adjusted months and both totals
+agree with the printed summary. None of the seven repeat candidates were
+removed. Inspect `summary_adds_up` and `remaining_differences` independently.
+The check covers count arithmetic only, with no inference of legal status.
+
+## Restore a scanned grid
+
+```sh
+uv run --locked --all-packages --extra pdf-review python -m geoproduct.pdf_review faded.pdf --page 1 --scan-grid --restore-scan --tessdata ./reviewed-models
+```
+
+The worker operates on a copy. Grid coordinates refer to the expanded,
+corrected page. Check each block's transform and compare cells with the
+original image. A controlled test used the final eight summary rows on page
+16 of the WARN report, rendered at 4x and cropped to pixels (100, 65, 3060,
+512). The 216 dpi raster PDF was rendered again at 3x, rotated 2.4 degrees,
+blurred with a 0.7 pixel Gaussian radius and faded to gray levels 145–237.
+The correction was -2.4 degrees. All 72 strings agreed with the digital
+table on this example. The original unprocessed OCR error above is still
+relevant. Reject unsuitable scans and review outputs manually. Page warping,
+handwriting, missing rulings and large rotations remain out of scope.

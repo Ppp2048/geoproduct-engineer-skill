@@ -77,3 +77,74 @@ def test_no_training_and_wrong_graph():
 
     with pytest.raises(ValueError, match="matching"):
         calibrate(rows(), Wrong(), date(2026, 12, 3))
+
+
+def chicago_rows():
+    return [
+        dict(
+            time=item["data_as_of"],
+            segment_id="127",
+            speed="20",
+            street="Ashland",
+            direction="NB",
+            from_street="Addison",
+            to_street="Irving Park",
+            length="0.69",
+            start_latitude="41.94",
+            end_latitude="41.95",
+            start_longitude="-87.67",
+            end_longitude="-87.67",
+        )
+        for item in rows()
+    ]
+
+
+def test_chicago_separate_calibration_and_missing_readings():
+    from geoproduct.providers.nyc_calibration import chicago
+
+    data = chicago_rows()
+    data[-1]["speed"] = "-1"
+    data[-2]["speed"] = "0"
+    result = chicago(data, Graph(), date(2026, 12, 3))
+    assert result["schema"] == "chicago-link-calibration/v1"
+    assert result["training_rows"] == 12
+    assert result["holdout_rows"] == 4
+    assert result["excluded"] == {"missing_speed": 1, "zero_speed": 1, "distance_mismatch": 0}
+    assert result["baseline_mae_s"] == pytest.approx(24.2)
+    assert result["calibrated_mae_s"] == pytest.approx(0)
+    data[-3]["speed"] = "10"
+    changed = chicago(data, Graph(), date(2026, 12, 3))
+    assert changed["buckets"] == result["buckets"]
+    assert changed["calibrated_mae_s"] > 0
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "reason"),
+    [
+        ("direction", "SB", "Direction"),
+        ("start_latitude", "40.7", "Chicago"),
+        ("length", "nan", "length"),
+        ("speed", "-2", "speed"),
+        ("speed", "inf", "speed"),
+        ("length", "5", "Insufficient"),
+    ],
+)
+def test_chicago_rejects_bad_links(field, value, reason):
+    from geoproduct.providers.nyc_calibration import chicago
+
+    data = chicago_rows()
+    for item in data:
+        item[field] = value
+    with pytest.raises(ValueError, match=reason):
+        chicago(data, Graph(), date(2026, 12, 3))
+
+
+def test_chicago_cannot_mix_segments_or_repeat_timestamps():
+    from geoproduct.providers.nyc_calibration import chicago
+
+    data = chicago_rows()
+    with pytest.raises(ValueError, match="Duplicate"):
+        chicago([*data, data[0]], Graph(), date(2026, 12, 3))
+    data[-1]["segment_id"] = "137"
+    with pytest.raises(ValueError, match="Multiple"):
+        chicago(data, Graph(), date(2026, 12, 3))

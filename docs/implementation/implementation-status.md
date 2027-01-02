@@ -510,8 +510,12 @@ A valid replacement invalidates a stale quote on recheck in offline tests.
 USGS Table 2 body with six two-row spans. Offline tests exercise merged
 headers and guided borderless layouts. [Page joins and scan review](../live-checks.md#reconstruct-table-pages)
 are implemented for aligned digital tables and upright ruled scans. The
-16-page WARN check exposed a detail/summary count discrepancy and a
-rasterized crop exposed an OCR digit error. General accuracy is unverified.
+16-page [WARN check](../live-checks.md#check-the-california-warn-discrepancy)
+reconciles all monthly counts and totals when the marked cancellation is
+counted separately. A rasterized crop exposed an OCR digit error. With
+opt-in [restoration](../live-checks.md#restore-a-scanned-grid), a deliberately
+faded, blurred and rotated variant matched 72 digital cells. General accuracy
+is unverified.
 [Local page review](../live-checks.md#local-pdf-review) adds opt-in English OCR
 and ruled table candidates. A rendered USGS passage, an image-only fixture,
 a complete synthetic grid and an incomplete grid were checked. Automatic
@@ -540,7 +544,9 @@ matched the Monaco engine response after reload. The [historical drive](../live-
 yielded 12 matched windows out of 25, with 121.671 s mean absolute error
 per 300 s. [NYC link calibration](../live-checks.md#evaluate-nyc-traffic-calibration)
 reduced held-out mean absolute error from 129.42 s to 47.72 s on one
-December 2026 link under explicit unit assumptions. Generalized prediction,
+December 2026 link under explicit unit assumptions. Two archived
+[Chicago segments](../live-checks.md#compare-chicago-and-nyc) showed smaller
+improvements against speed-derived durations. Generalized prediction,
 incident awareness and live contours remain unverified.
 Other graphs, snapping quality, traffic and graph rights remain
 operator checks. No graph hosting, matrix solver, itinerary or OSRM contours.

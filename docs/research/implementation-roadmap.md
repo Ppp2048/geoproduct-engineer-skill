@@ -1,5 +1,77 @@
 # Implementation roadmap — preliminary decision gates
 
+## Five product priorities after PR 42 (2027-01-02)
+
+This is a product assessment against [main at 11dddcb](https://github.com/Ppp2048/geoproduct-engineer-skill/tree/11dddcb7d5a3783947c76cb94d7f2187923194e2).
+The older phase numbers and reliability notes below are historical. Use
+[implementation status](https://github.com/Ppp2048/geoproduct-engineer-skill/blob/11dddcb7d5a3783947c76cb94d7f2187923194e2/docs/implementation/implementation-status.md)
+and the [current roadmap](https://github.com/Ppp2048/geoproduct-engineer-skill/blob/11dddcb7d5a3783947c76cb94d7f2187923194e2/docs/PROJECT_ROADMAP.md)
+for delivery. The original registry, intake, Overture, STAC and MCP proposals
+now have working slices. Preserve the documented deadline and publication
+contracts. Do not plan another rewrite around those earlier open items.
+
+**Selection rule.** Prioritize a result a non-specialist can verify, a reusable
+contract for maintainers and a bounded integration. These are proposals,
+not a market survey, integrations verified in this review or approvals to
+send user data. See [candidate evidence](integration-candidate-catalog.md)
+and [inventory limitations](geolibre-document-inventory.md).
+
+### 1. One request, one reproducible project (phases 2, 5, 12)
+
+Today intake, host setup, MCP and pipeline runs exist separately. Let a user
+ask for nearby clinics and get a preview of questions, proposed sources,
+network destinations and cost, then approve and receive a portable package.
+Use one typed plan across CLI and MCP. Include input hashes, versions,
+attribution, exclusions, QA, an offline replay command and a redacted run log.
+Package references instead of restricted bytes. Check on a second machine
+with networking disabled. Require the same feature identities and checksums
+or a precise explanation of missing assets. Measure steps to first result.
+
+### 2. Plug-in sources with a permission preview (phases 3, 4, 12, 13)
+
+Build on the registry and pinned snapshots. Give maintainers one adapter
+contract for coverage, version, attribution, byte and time budgets, preview,
+capture and failure codes. Pilot an official national boundary source and
+an OGC API Features service alongside Overture. Keep optional packages lazy.
+Reuse the TerraLab checklist as test ideas and the SparkGeo inventory for
+candidate discovery. Never grant an external MCP unrestricted filesystem
+or network access. Require recorded pagination, schema drift, blocked licence,
+quota and offline replay tests before listing an adapter as usable.
+
+### 3. Evidence review from page to map (phases 4, 5, 8)
+
+Connect the existing PDF comparison, structured QA and map preview. Selecting
+a disputed value should show the source crop, page and cell, alternative
+readings, matching geographic records and downstream effects. Keep crop
+hashes and explicit reviewer decisions separate from extracted records.
+First test a conflicting printed total and a misread facility identifier.
+Require reversible corrections, no silent digit substitutions, no sensitive
+crops in shared exports and measured false acceptance on unseen writers.
+
+### 4. Explain how access changes (phases 4, 6, 7)
+
+Join incident review, route geometry, raster samples and run differences.
+Show which facilities lose access after a closure or flood scenario.
+Start with two pinned graphs and time-stamped incident feeds. Isolate graph
+engines behind the routing contract. Distinguish observed closures, assumed
+buffers, modeled travel time and stale or missing coverage. Test parallel
+roads, bridges, unreachable sites, expired events, nodata and replay.
+A faster recommendation needs observed journeys and held-out error measures.
+
+### 5. Publish an offline atlas from the same validated data (phases 9-11, 13)
+
+The review map and tile exports provide a starting point. Offer professional,
+artistic and analytical styles as distinct renderers over a common read-only
+manifest. Pilot a local MapLibre viewer with PMTiles and an optional desktop
+handoff. Verify source rights for fonts, styles, tiles and datasets separately.
+Require no hidden requests, visible attribution, accessible legends, uncertainty
+overlays and visual regressions across zooms. Benchmark dense polygons before
+moving any rendering or processing kernel to Rust.
+
+Start with the portable manifest in item 1. Items 2 and 3 can then evolve
+independently. Items 4 and 5 consume their evidence. Keep external service
+clients optional, pin recorded fixtures and assign one owner per contract.
+
 No implementation is authorized by this research. Estimates and dates are intentionally
 omitted until licensing, platform compatibility and product requirements are reviewed.
 

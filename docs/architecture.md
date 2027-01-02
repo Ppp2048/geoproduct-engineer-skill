@@ -26,6 +26,15 @@ DLL may be copied as `geoproduct_engine.pyd` into a directory on `PYTHONPATH`. R
 Python allocation metric excludes native Rust allocations. Packaging wheels, Linux verification,
 topological parity, streaming and end-to-end acceleration remain unverified.
 
+## Offline project builder
+
+The [builder](project-builder.md) composes intake, source registration, policy,
+snapshot acquisition and validated reopening. A canonical plan digest binds
+the exact supplied brief to user approval. Only the project coordinator writes
+the output pair. Replay validates its external digest and compares regenerated
+evidence while allocating fresh identities. Keep the full-input package private.
+The builder MCP group is opt-in so existing tools retain their default surface.
+
 ## Project acquisition addition
 
 The [Overture project connector](configuration.md#project-acquisition-with-overture)

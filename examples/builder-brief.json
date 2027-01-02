@@ -1,0 +1,32 @@
+{
+  "publisher": "Example survey (synthetic)",
+  "crs": "EPSG:4326",
+  "commercial": false,
+  "terms": {
+    "identifier": "CC0-1.0",
+    "access": "unrestricted",
+    "attribution": "not_applicable",
+    "credentials": "not_applicable",
+    "redistribution": "unrestricted",
+    "derivatives": "unrestricted"
+  },
+  "geojson": {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "id": "example-1",
+        "properties": {
+          "name": "Synthetic clinic"
+        },
+        "geometry": {
+          "type": "Point",
+          "coordinates": [
+            72.83,
+            18.95
+          ]
+        }
+      }
+    ]
+  }
+}

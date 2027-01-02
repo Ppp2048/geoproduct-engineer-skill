@@ -44,6 +44,12 @@ before collection. The bundled `sample-town-v1` release is synthetic.
 
 ## Route the request
 
+For one supplied GeoJSON layer, prefer `preview_local_project` or
+`geoproduct project build`. Confirm coverage, use rights and any radius.
+Show exclusions and the full-input sharing risk. Only after explicit approval,
+use `build_local_project` or `--approve` with the reviewed digest. Verify the
+receipt and replay checksum. Never claim discovery from an uploaded subset.
+
 For a persistent project, use the [project tools](references/mcp-tools.md#projects)
 when discovered. Confirm assumptions and network permissions separately.
 

@@ -109,6 +109,17 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_parser("runs", help="list runs in the workspace")
     project = commands.add_parser("project", help="prepare and create a project")
     project_commands = project.add_subparsers(dest="project_command", required=True)
+    build_local = project_commands.add_parser(
+        "build", help="Preview or approve an offline GeoJSON project"
+    )
+    build_local.add_argument("goal")
+    build_local.add_argument("--brief", type=Path)
+    build_local.add_argument("--approve")
+    replay_local = project_commands.add_parser(
+        "replay", help="Rebuild a verified local project package"
+    )
+    replay_local.add_argument("package", type=Path)
+    replay_local.add_argument("--sha256", required=True)
     draft = project_commands.add_parser("draft", help="print a new project draft as JSON")
     draft.add_argument("--name", required=True)
     draft.add_argument("--description", required=True)
@@ -356,6 +367,31 @@ def _dispatch(args: argparse.Namespace) -> int:
             }
         )
     if args.command == "project":
+        if args.project_command in {"build", "replay"}:
+            from geoproduct import builder
+            from geoproduct.local_geojson import _reject_nonfinite, _unique_object
+
+            if args.project_command == "replay":
+                return _emit(
+                    builder.replay(
+                        workspace.root, builder.load_json(args.package), args.sha256
+                    ).model_dump(mode="json")
+                )
+            values = (
+                json.loads(
+                    builder.load_json(args.brief),
+                    object_pairs_hook=_unique_object,
+                    parse_constant=_reject_nonfinite,
+                )
+                if args.brief
+                else {}
+            )
+            if not isinstance(values, dict) or "goal" in values:
+                raise ValueError("Brief must be an object. Supply goal on the command line.")
+            brief = builder.Brief.model_validate(dict(values, goal=args.goal))
+            if args.approve is None:
+                return _emit(builder.preview(brief).model_dump(mode="json"))
+            return _emit(builder.build(workspace.root, brief, args.approve).model_dump(mode="json"))
         if args.project_command == "draft":
             return _emit(ProjectSpec(name=args.name, description=args.description).model_dump())
         if args.project_command == "show":

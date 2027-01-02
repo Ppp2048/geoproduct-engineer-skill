@@ -16,6 +16,9 @@ Trace a location to its source, see why a building matched and review uncertain 
 
 ## Quick start
 
+**[Build a project from one request](docs/project-builder.md)** with supplied
+GeoJSON. Preview the terms, approve the plan and replay the result offline.
+
 ### Ask your AI assistant
 
 Paste this into a coding assistant that can read GitHub and run local commands. Replace the example request with your own.
